@@ -37,6 +37,8 @@ class CommandeModel {
   final String livraison;
   final double fraisLivraison;
   final String? reason;
+  /// Sticky after at least one Retour — gates livreur Relivrer (web `had_retour`).
+  final bool hadRetour;
 
   // Dates (ISO strings from API)
   final String? date;
@@ -64,6 +66,7 @@ class CommandeModel {
     this.livraison = '',
     this.fraisLivraison = 0,
     this.reason,
+    this.hadRetour = false,
     this.date,
     this.deliveryDate,
   });
@@ -71,8 +74,9 @@ class CommandeModel {
   /// Display ID: `HT83678`
   String get displayId => 'HT$id';
 
-  /// Colis amount plus the delivery tarif.
-  double get totalDue => produitPrixTotal + fraisLivraison;
+  /// Cash the client pays (COD). `produit_prix_total` already includes the
+  /// delivery fee — do not add [fraisLivraison] again.
+  double get totalDue => produitPrixTotal;
 
   /// Net still owed on a delivered unpaid/partial colis.
   double get remainingPayout => orderRemainingPayout(this);
@@ -135,6 +139,7 @@ class CommandeModel {
       livraison: _str(json['livraison']),
       fraisLivraison: _num(json['frais_livraison']),
       reason: _str(json['reason']).isEmpty ? null : _str(json['reason']),
+      hadRetour: _flag(json['had_retour']) || _flag(json['hadRetour']),
       date: _str(json['date']).isEmpty ? null : _str(json['date']),
       deliveryDate:
           _str(json['delivery_date']).isEmpty ? null : _str(json['delivery_date']),

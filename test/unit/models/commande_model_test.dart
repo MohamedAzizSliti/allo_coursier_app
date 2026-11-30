@@ -35,7 +35,8 @@ void main() {
     expect(commande.produitPrixTotal, 103);
     expect(commande.fraisLivraison, 8);
     expect(commande.montantPaye, 12.5);
-    expect(commande.totalDue, 111);
+    // COD already includes fee — do not add frais again.
+    expect(commande.totalDue, 103);
     expect(commande.produitList, isNotEmpty);
     expect(commande.produitPrixTotal.toStringAsFixed(2), '103.00');
   });

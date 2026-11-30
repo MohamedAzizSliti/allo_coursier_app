@@ -51,4 +51,48 @@ void main() {
       expect(d.weekday == DateTime.monday || d.weekday == DateTime.wednesday, isTrue);
     }
   });
+
+  test('empty weekday plan allows any day (web parity)', () {
+    expect(isAllowedDeliveryDayFor(const {}, DateTime(2026, 11, 10)), isTrue);
+  });
+
+  test('isSelectableDeliveryDay rejects today; allows tomorrow if on plan', () {
+    final now = DateTime(2026, 11, 10); // Tuesday
+    // Today is never selectable when creating a colis.
+    expect(
+      isSelectableDeliveryDay({DateTime.monday, DateTime.wednesday}, now, now: now),
+      isFalse,
+    );
+    expect(
+      isSelectableDeliveryDay(
+        {DateTime.monday, DateTime.wednesday},
+        DateTime(2026, 11, 10, 23, 45),
+        now: now,
+      ),
+      isFalse,
+    );
+    // Wednesday (tomorrow) is on the Gafsa plan.
+    expect(
+      isSelectableDeliveryDay(
+        {DateTime.monday, DateTime.wednesday},
+        DateTime(2026, 11, 11),
+        now: now,
+      ),
+      isTrue,
+    );
+    // Thursday is off-plan.
+    expect(
+      isSelectableDeliveryDay(
+        {DateTime.monday, DateTime.wednesday},
+        DateTime(2026, 11, 12),
+        now: now,
+      ),
+      isFalse,
+    );
+    expect(earliestSelectableDeliveryDay(now), DateTime(2026, 11, 11));
+    expect(
+      firstSelectableDeliveryDate({DateTime.monday, DateTime.wednesday}, now: now),
+      DateTime(2026, 11, 11),
+    );
+  });
 }

@@ -45,15 +45,26 @@ class ParcelAmountLines extends StatelessWidget {
   final double deliveryFee;
   final bool dense;
 
-  /// Staff see fee + total; expéditeur sees prix colis only.
+  /// Staff see fee breakdown; expéditeur sees COD only.
+  ///
+  /// [colisPrice] is the COD total (`produit_prix_total`), which already
+  /// includes [deliveryFee]. Fee is shown as a line item, not added again.
   final bool showDeliveryFee;
 
-  double get total => colisPrice + deliveryFee;
+  /// Products portion of the COD (fee taken out once).
+  double get productsTotal {
+    final fee = deliveryFee.isFinite ? deliveryFee : 0.0;
+    final cod = colisPrice.isFinite ? colisPrice : 0.0;
+    final net = cod - fee;
+    return net > 0 ? net : 0.0;
+  }
+
+  double get total => colisPrice.isFinite ? colisPrice : 0.0;
 
   @override
   Widget build(BuildContext context) {
     final s = context.s;
-    final gap = dense ? 2.0 : 8.0;
+    final gap = dense ? 1.0 : 8.0;
     if (!showDeliveryFee) {
       return _AmountRow(
         label: s.colisPrice,
@@ -66,7 +77,7 @@ class ParcelAmountLines extends StatelessWidget {
       children: [
         _AmountRow(
           label: s.colisPrice,
-          amount: s.amountTnd(colisPrice.toStringAsFixed(2)),
+          amount: s.amountTnd(productsTotal.toStringAsFixed(2)),
           dense: dense,
         ),
         SizedBox(height: gap),
@@ -81,7 +92,7 @@ class ParcelAmountLines extends StatelessWidget {
             child: Divider(height: 1),
           )
         else
-          SizedBox(height: gap),
+          SizedBox(height: gap + 1),
         _AmountRow(
           label: s.total,
           amount: s.amountTnd(total.toStringAsFixed(2)),
@@ -108,7 +119,7 @@ class _AmountRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final size = dense ? (emphasize ? 13.0 : 12.0) : (emphasize ? 16.0 : 14.0);
+    final size = dense ? (emphasize ? 13.5 : 12.0) : (emphasize ? 16.0 : 14.0);
     return Row(
       children: [
         Expanded(

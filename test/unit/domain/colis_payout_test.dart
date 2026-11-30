@@ -23,8 +23,10 @@ CommandeModel order({
 }
 
 void main() {
-  test('orderNetCredit is COD minus delivery fee', () {
+  test('orderNetCredit is COD minus delivery fee once', () {
+    // COD 50 already includes fee 7 → seller gets products 43 (fee not taken twice).
     expect(orderNetCredit(order(id: '1', price: 50, fee: 7)), 43);
+    expect(orderNetCredit(order(id: '2', price: 28, fee: 8)), 20);
   });
 
   test('orderRemainingPayout ignores paid and non-delivered', () {

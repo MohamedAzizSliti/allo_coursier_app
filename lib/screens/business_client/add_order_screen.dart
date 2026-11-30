@@ -118,10 +118,12 @@ class _AddOrderScreenState extends State<AddOrderScreen> {
 
   double get _deliveryFee {
     final place = _pickedPlace;
-    if (place == null) return 0;
+    final kg = _productKg;
+    // Match web: no products / no zone → don't show a fee yet.
+    if (place == null || kg <= 0) return 0;
     return deliveryFeeFor(
       gouvernorat: place.gouvernorat,
-      kg: _productKg,
+      kg: kg,
       tarif: place.tarif,
     );
   }
@@ -185,8 +187,9 @@ class _AddOrderScreenState extends State<AddOrderScreen> {
       }
 
       final products = _lines.map((l) => l.toMap()).toList();
+      final allowedDays = _placeWeekdays(place);
       if (_deliveryDate == null ||
-          !isAllowedDeliveryDay(place.gouvernorat, _deliveryDate!)) {
+          !isSelectableDeliveryDay(allowedDays, _deliveryDate!)) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(context.s.selectDeliveryDate)),
@@ -292,32 +295,20 @@ class _AddOrderScreenState extends State<AddOrderScreen> {
     final place = _pickedPlace;
     if (place == null) return;
     final days = _placeWeekdays(place);
-    if (days.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.s.noDeliveryPlanDays)),
-      );
-      return;
-    }
     final now = DateTime.now();
-    final first = DateTime(now.year, now.month, now.day);
-    DateTime? upcoming;
-    for (var i = 0; i < 60; i++) {
-      final candidate = first.add(Duration(days: i));
-      if (isAllowedDeliveryDayFor(days, candidate)) {
-        upcoming = candidate;
-        break;
-      }
-    }
-    final initial = _deliveryDate != null &&
-            isAllowedDeliveryDayFor(days, _deliveryDate!)
-        ? _deliveryDate!
-        : (upcoming ?? first);
+    final first = earliestSelectableDeliveryDay(now);
+    final preferred = _deliveryDate != null &&
+            isSelectableDeliveryDay(days, _deliveryDate!, now: now)
+        ? dateOnlyLocal(_deliveryDate!)
+        : firstSelectableDeliveryDate(days, now: now);
+    final initial = preferred.isBefore(first) ? first : preferred;
     final picked = await showDatePicker(
       context: context,
-      initialDate: initial.isBefore(first) ? first : initial,
+      initialDate: initial,
       firstDate: first,
       lastDate: first.add(const Duration(days: 90)),
-      selectableDayPredicate: (day) => isAllowedDeliveryDayFor(days, day),
+      selectableDayPredicate: (day) =>
+          isSelectableDeliveryDay(days, day, now: now),
     );
     if (picked != null && mounted) {
       setState(() => _deliveryDate = picked);
@@ -447,7 +438,8 @@ class _AddOrderScreenState extends State<AddOrderScreen> {
                   ),
                   const SizedBox(height: 12),
                   ParcelAmountsCard(
-                    colisPrice: _totalPrice,
+                    // COD = products + fee (matches web / API `produit_prix_total`).
+                    colisPrice: _totalPrice + _deliveryFee,
                     deliveryFee: _deliveryFee,
                   ),
                 ],
@@ -495,6 +487,20 @@ class _AddOrderScreenState extends State<AddOrderScreen> {
                       ),
                       trailing: const Icon(Icons.calendar_today),
                       onTap: _pickDeliveryDate,
+                    ),
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: TextButton.icon(
+                        onPressed: () {
+                          final now = DateTime.now();
+                          setState(() {
+                            _deliveryDate =
+                                DateTime(now.year, now.month, now.day);
+                          });
+                        },
+                        icon: const Icon(Icons.today_outlined, size: 18),
+                        label: Text(s.agendaToday),
+                      ),
                     ),
                   ],
                   const SizedBox(height: 12),

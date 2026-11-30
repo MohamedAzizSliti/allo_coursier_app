@@ -113,10 +113,22 @@ Set<int> weekdaysFor(String gouvernorat) {
   return DeliveryScheduleCache.lookup(canon) ?? _fallbackWeekdays(canon);
 }
 
+DateTime dateOnlyLocal(DateTime d) {
+  final local = d.toLocal();
+  return DateTime(local.year, local.month, local.day);
+}
+
+bool isSameCalendarDay(DateTime a, DateTime b) {
+  final al = a.toLocal();
+  final bl = b.toLocal();
+  return al.year == bl.year && al.month == bl.month && al.day == bl.day;
+}
+
 bool isAllowedDeliveryDay(String gouvernorat, DateTime date) {
   final days = weekdaysFor(gouvernorat);
-  if (days.isEmpty) return false;
-  return days.contains(date.weekday);
+  // Empty plan = every day (web `isAllowedDeliveryDay` parity).
+  if (days.isEmpty) return true;
+  return days.contains(date.toLocal().weekday);
 }
 
 /// Prefer place weekdays (web parity); fall back to gouvernorat plan.
@@ -126,8 +138,41 @@ Set<int> weekdaysForPlace(List<int> placeWeekdays, String gouvernorat) {
 }
 
 bool isAllowedDeliveryDayFor(Set<int> days, DateTime date) {
-  if (days.isEmpty) return false;
-  return days.contains(date.weekday);
+  if (days.isEmpty) return true;
+  return days.contains(date.toLocal().weekday);
+}
+
+/// Earliest create-order delivery day: tomorrow (local calendar).
+DateTime earliestSelectableDeliveryDay([DateTime? now]) {
+  return dateOnlyLocal(now ?? DateTime.now()).add(const Duration(days: 1));
+}
+
+/// Date picker / create-order rule: plan weekdays from **tomorrow** onward.
+///
+/// Today and past days are never selectable when creating/editing a colis.
+bool isSelectableDeliveryDay(
+  Set<int> days,
+  DateTime date, {
+  DateTime? now,
+}) {
+  final today = dateOnlyLocal(now ?? DateTime.now());
+  final day = dateOnlyLocal(date);
+  if (!day.isAfter(today)) return false;
+  return isAllowedDeliveryDayFor(days, day);
+}
+
+/// First selectable calendar day for the picker initial date.
+DateTime firstSelectableDeliveryDate(
+  Set<int> days, {
+  DateTime? now,
+  int lookAheadDays = 90,
+}) {
+  final start = earliestSelectableDeliveryDay(now);
+  for (var i = 0; i < lookAheadDays; i++) {
+    final day = start.add(Duration(days: i));
+    if (isSelectableDeliveryDay(days, day, now: now)) return day;
+  }
+  return start;
 }
 
 /// Next calendar dates (local) that match the plan, starting from [from].

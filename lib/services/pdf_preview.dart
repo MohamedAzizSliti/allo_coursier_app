@@ -1,12 +1,10 @@
-import 'dart:ui' as ui;
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 
 import '../config/office_contact.dart';
 import '../domain/monthly_invoice.dart';
@@ -21,49 +19,126 @@ const _ink = PdfColor.fromInt(0xFF3E2723);
 const _tableBorder = PdfColor.fromInt(0xFFD9C7A7);
 const _tableHeader = PdfColor.fromInt(0xFFEDE0C8);
 
+class _ExpediteurContact {
+  const _ExpediteurContact({required this.name, this.phone});
+  final String name;
+  final String? phone;
+}
+
 /// Single-order PDF — same fields as web `single-order-pdf.tsx`, on A4.
-/// Fetches fresh expéditeur contact like web `usePrintOrder`.
-Future<void> showPdfPreview(CommandeModel order) async {
+/// Returns `false` when generation or the print sheet fails.
+Future<bool> showPdfPreview(CommandeModel order) =>
+    showOrdersPdfPreview([order]);
+
+/// Multi-select print: one A4 bordereau page per commande (same layout as image).
+/// Returns `false` when [orders] is empty or generation fails (never silent to callers).
+Future<bool> showOrdersPdfPreview(List<CommandeModel> orders) async {
+  if (orders.isEmpty) return false;
   try {
-    final logoFuture = loadPdfLogoBytes();
-    final themeFuture = loadPdfTheme();
-    final qrFuture = _qrPngBytes(order.id);
-    String? expediteurPhone;
-    String expediteurName = order.expediteurName;
-    if (order.expediteurId.trim().isNotEmpty) {
+    final pdf = await buildOrdersPdfDocument(orders);
+    // Save once — Android PrintManager may call [onLayout] more than once;
+    // re-saving the same [pw.Document] yields an empty/invalid PDF sheet.
+    // Yield once so the Colis spinner can paint before the CPU-heavy encode.
+    await Future<void>.delayed(Duration.zero);
+    final bytes = await pdf.save();
+    if (bytes.isEmpty) {
+      debugPrint('Error generating PDF: empty bytes');
+      return false;
+    }
+    final filename = orders.length == 1
+        ? 'commande-${orders.first.id}.pdf'
+        : 'commandes-${orders.length}.pdf';
+    // Android PrintManager often shows "Sorry, that didn't work" with no
+    // printer / broken second onLayout pass — share sheet is reliable (same
+    // as circuit PDF).
+    if (!kIsWeb && Platform.isAndroid) {
+      await Printing.sharePdf(bytes: bytes, filename: filename);
+    } else {
+      await Printing.layoutPdf(
+        name: filename,
+        onLayout: (_) async => bytes,
+      );
+    }
+    return true;
+  } catch (e) {
+    debugPrint('Error generating PDF: $e');
+    return false;
+  }
+}
+
+/// Builds the PDF document used by [showOrdersPdfPreview].
+///
+/// Set [resolveExpediteur] to false in unit tests to skip network lookups.
+Future<pw.Document> buildOrdersPdfDocument(
+  List<CommandeModel> orders, {
+  bool resolveExpediteur = true,
+}) async {
+  final logoFuture = loadPdfLogoBytes();
+  final themeFuture = loadPdfTheme();
+  final contacts = <String, _ExpediteurContact>{};
+
+  if (resolveExpediteur) {
+    final ids = orders
+        .map((o) => o.expediteurId.trim())
+        .where((id) => id.isNotEmpty)
+        .toSet();
+    // Parallel lookups — sequential awaits made 25-colis print crawl.
+    final resolved = await Future.wait(ids.map((id) async {
       try {
-        final user = await UserApiService().getUser(order.expediteurId);
+        final user = await UserApiService().getUser(id);
         final phone = user.phone?.trim();
-        if (phone != null && phone.isNotEmpty) expediteurPhone = phone;
-        if (user.name.trim().isNotEmpty) expediteurName = user.name.trim();
+        return MapEntry(
+          id,
+          _ExpediteurContact(
+            name: user.name.trim().isNotEmpty ? user.name.trim() : '',
+            phone: (phone != null && phone.isNotEmpty) ? phone : null,
+          ),
+        );
       } catch (_) {
-        // Fall back to order fields when the profile lookup fails.
+        return null;
       }
+    }));
+    for (final entry in resolved) {
+      if (entry != null) contacts[entry.key] = entry.value;
     }
+  }
 
-    final logoBytes = await logoFuture;
-    final theme = await themeFuture;
-    final qrBytes = await qrFuture;
-    final dateFmt = DateFormat('dd/MM/yyyy HH:mm');
-    final dayFmt = DateFormat('dd/MM/yyyy');
+  final logoBytes = await logoFuture;
+  final theme = await themeFuture;
+  final dateFmt = DateFormat('dd/MM/yyyy HH:mm');
+  final dayFmt = DateFormat('dd/MM/yyyy');
 
-    String fmtDateTime(String? raw) {
-      if (raw == null || raw.trim().isEmpty) return '-';
-      final parsed = DateTime.tryParse(raw);
-      return parsed == null ? raw : dateFmt.format(parsed.toLocal());
-    }
+  String fmtDateTime(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return '-';
+    final parsed = DateTime.tryParse(raw);
+    return parsed == null ? raw : dateFmt.format(parsed.toLocal());
+  }
 
-    String fmtDate(String? raw) {
-      if (raw == null || raw.trim().isEmpty) return '-';
-      final parsed = DateTime.tryParse(raw);
-      return parsed == null ? raw : dayFmt.format(parsed.toLocal());
-    }
+  String fmtDate(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return '-';
+    final parsed = DateTime.tryParse(raw);
+    return parsed == null ? raw : dayFmt.format(parsed.toLocal());
+  }
 
-    final pdf = pw.Document(
-      title: 'Commande ${order.id}',
-      author: OfficeContact.name,
-      theme: theme,
-    );
+  final title = orders.length == 1
+      ? 'Commande ${orders.first.id}'
+      : 'Commandes (${orders.length})';
+  final pdf = pw.Document(
+    title: title,
+    author: OfficeContact.name,
+    theme: theme,
+  );
+
+  // Native PDF QR (BarcodeWidget) — avoids 25× Flutter QrPainter rasterization.
+  final qr = pw.Barcode.qrCode();
+
+  for (final order in orders) {
+    final resolved = contacts[order.expediteurId.trim()];
+    final expediteurName = (resolved?.name.isNotEmpty ?? false)
+        ? resolved!.name
+        : order.expediteurName;
+    final expediteurPhone = resolved?.phone;
+    final orderId = order.displayId.isNotEmpty ? order.displayId : order.id;
 
     pdf.addPage(
       pw.Page(
@@ -103,12 +178,17 @@ Future<void> showPdfPreview(CommandeModel order) async {
                       ],
                     ),
                   ),
-                  if (qrBytes != null)
-                    pw.Image(pw.MemoryImage(qrBytes), width: 90, height: 90),
+                  pw.BarcodeWidget(
+                    barcode: qr,
+                    data: order.id,
+                    width: 90,
+                    height: 90,
+                    drawText: false,
+                  ),
                 ],
               ),
               pw.SizedBox(height: 14),
-              _field('Commande N°', order.id),
+              _field('Commande N°', orderId),
               _field('Date', fmtDateTime(order.date)),
               _field('Livraison prévue', fmtDate(order.deliveryDate)),
               _section('Client'),
@@ -132,7 +212,7 @@ Future<void> showPdfPreview(CommandeModel order) async {
               ],
               _field(
                 'Prix colis',
-                '${order.produitPrixTotal.toStringAsFixed(2)} TND',
+                '${(order.produitPrixTotal - order.fraisLivraison).clamp(0, double.infinity).toStringAsFixed(2)} TND',
               ),
               _field(
                 'Frais de livraison',
@@ -140,7 +220,7 @@ Future<void> showPdfPreview(CommandeModel order) async {
               ),
               _field(
                 'Total',
-                '${(order.produitPrixTotal + order.fraisLivraison).toStringAsFixed(2)} TND',
+                '${order.produitPrixTotal.toStringAsFixed(2)} TND',
               ),
               _section('Expéditeur'),
               _field('Nom', expediteurName),
@@ -156,11 +236,9 @@ Future<void> showPdfPreview(CommandeModel order) async {
         },
       ),
     );
-
-    await Printing.layoutPdf(onLayout: (_) async => pdf.save());
-  } catch (e) {
-    debugPrint('Error generating PDF: $e');
   }
+
+  return pdf;
 }
 
 pw.Widget _field(String label, String value) {
@@ -268,18 +346,6 @@ pw.Widget _td(String text) {
   );
 }
 
-Future<Uint8List?> _qrPngBytes(String data) async {
-  final qrImageData = await QrPainter(
-    data: data,
-    version: QrVersions.auto,
-    gapless: true,
-  ).toImageData(256);
-  if (qrImageData == null) return null;
-  final image = await decodeImageFromList(qrImageData.buffer.asUint8List());
-  final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-  return bytes?.buffer.asUint8List();
-}
-
 /// Monthly facture for an expéditeur: table of parcels + livré + totals.
 Future<void> showMonthlyInvoicePdf({
   required MonthlyInvoiceTotals invoice,
@@ -378,7 +444,15 @@ Future<void> showMonthlyInvoicePdf({
       ),
     );
 
-    await Printing.layoutPdf(onLayout: (_) async => pdf.save());
+    final bytes = await pdf.save();
+    if (!kIsWeb && Platform.isAndroid) {
+      await Printing.sharePdf(
+        bytes: bytes,
+        filename: 'facture-$year-$month.pdf',
+      );
+    } else {
+      await Printing.layoutPdf(onLayout: (_) async => bytes);
+    }
   } catch (e) {
     debugPrint('Error generating monthly invoice PDF: $e');
   }
