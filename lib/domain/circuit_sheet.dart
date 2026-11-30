@@ -1,4 +1,5 @@
 import '../models/commande_model.dart';
+import 'gouvernorat_groups.dart';
 
 /// Columns of the paper delivery sheet (web `CIRCUIT_COLUMNS`) — no ville.
 const kCircuitColumns = <({String key, String label})>[
@@ -37,6 +38,15 @@ String formatCircuitAmount(num value) {
   return value.toDouble().toStringAsFixed(3).replaceAll('.', ',');
 }
 
+/// Split multi-number phones (`29544521/97122645`) onto separate lines.
+String formatCircuitPhone(String raw) {
+  final parts = raw
+      .split(RegExp(r'[/|,;]+'))
+      .map((part) => part.trim())
+      .where((part) => part.isNotEmpty);
+  return parts.join('\n');
+}
+
 String circuitCell(CommandeModel order, String key) {
   switch (key) {
     case 'expediteur':
@@ -44,9 +54,9 @@ String circuitCell(CommandeModel order, String key) {
     case 'adresse':
       return order.clientAdresse;
     case 'gouv':
-      return order.clientGouvernorat;
+      return displayGouvernorat(order.clientGouvernorat, unknownLabel: '');
     case 'phone':
-      return order.clientTelephone;
+      return formatCircuitPhone(order.clientTelephone);
     case 'total':
       return formatCircuitAmount(order.produitPrixTotal);
     case 'article':
@@ -60,12 +70,12 @@ String circuitCell(CommandeModel order, String key) {
   }
 }
 
-/// Same route order as web: gouvernorat then ville.
+/// Same route order as web: canonical gouvernorat then ville.
 List<CommandeModel> sortCircuitOrders(Iterable<CommandeModel> orders) {
   final rows = [...orders];
   rows.sort((a, b) {
-    final byGov = a.clientGouvernorat.toLowerCase().compareTo(
-      b.clientGouvernorat.toLowerCase(),
+    final byGov = gouvernoratSortKey(a.clientGouvernorat).compareTo(
+      gouvernoratSortKey(b.clientGouvernorat),
     );
     if (byGov != 0) return byGov;
     return a.clientVille.toLowerCase().compareTo(b.clientVille.toLowerCase());

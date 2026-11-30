@@ -69,6 +69,12 @@ void main() {
     expect(formatCircuitAmount(0), '0,000');
   });
 
+  test('formatCircuitPhone stacks numbers separated by slash', () {
+    expect(formatCircuitPhone('29544521/97122645'), '29544521\n97122645');
+    expect(formatCircuitPhone('20968295'), '20968295');
+    expect(circuitCell(order(phone: '29544521/97122645'), 'phone'), '29544521\n97122645');
+  });
+
   test('sortCircuitOrders orders by gouvernorat then ville', () {
     final sorted = sortCircuitOrders([
       order(gov: 'Zaghouan', ville: 'Zaghouan'),

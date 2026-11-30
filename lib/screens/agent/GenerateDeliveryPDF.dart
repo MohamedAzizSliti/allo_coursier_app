@@ -8,7 +8,7 @@ import '../../domain/circuit_sheet.dart';
 import '../../models/commande_model.dart';
 import '../../services/pdf_assets.dart';
 
-/// Landscape circuit sheet — layout matches web `circuit-pdf.tsx`.
+/// Portrait circuit sheet — real bordered table, stacked phones, dense rows.
 Future<void> printAndShowPDF({
   required List<CommandeModel> orders,
   required String livreurName,
@@ -25,42 +25,20 @@ Future<void> printAndShowPDF({
     theme: theme,
   );
 
-  const ink = PdfColors.black;
-  const line = 0.7;
+  final headerBg = PdfColor.fromInt(0xFFEDE6DC);
   final dayLabel = DateFormat('yyyy-MM-dd').format(date);
 
-  pw.Widget cell(
-    String text, {
-    required double flex,
-    bool header = false,
-  }) {
-    return pw.Expanded(
-      flex: (flex * 100).round(),
-      child: pw.Container(
-        constraints: const pw.BoxConstraints(minHeight: 32),
-        padding: const pw.EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-        decoration: pw.BoxDecoration(
-          border: pw.Border(
-            right: pw.BorderSide(width: line, color: ink),
-            bottom: pw.BorderSide(width: line, color: ink),
-          ),
-        ),
-        child: pw.Text(
-          text,
-          style: pw.TextStyle(
-            fontSize: header ? 10 : 11,
-            fontWeight: header ? pw.FontWeight.bold : pw.FontWeight.normal,
-          ),
-        ),
-      ),
-    );
-  }
+  final columnWidths = <int, pw.TableColumnWidth>{
+    for (var i = 0; i < kCircuitColumns.length; i++)
+      i: pw.FlexColumnWidth(kCircuitColumnFlex[kCircuitColumns[i].key] ?? 1),
+  };
 
   pdf.addPage(
     pw.MultiPage(
-      pageFormat: PdfPageFormat.a4.landscape,
-      margin: const pw.EdgeInsets.fromLTRB(16, 18, 16, 36),
+      pageFormat: PdfPageFormat.a4,
+      margin: const pw.EdgeInsets.fromLTRB(8, 10, 8, 18),
       theme: theme,
+      maxPages: 40,
       header: (context) {
         return pw.Column(
           crossAxisAlignment: pw.CrossAxisAlignment.stretch,
@@ -68,9 +46,10 @@ Future<void> printAndShowPDF({
             pw.Row(
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
-                if (logoBytes != null)
-                  pw.Image(pw.MemoryImage(logoBytes), width: 56, height: 56),
-                if (logoBytes != null) pw.SizedBox(width: 12),
+                if (logoBytes != null) ...[
+                  pw.Image(pw.MemoryImage(logoBytes), width: 36, height: 36),
+                  pw.SizedBox(width: 6),
+                ],
                 pw.Expanded(
                   child: pw.Column(
                     crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -78,14 +57,17 @@ Future<void> printAndShowPDF({
                       pw.Text(
                         OfficeContact.name,
                         style: pw.TextStyle(
-                          fontSize: 14,
+                          fontSize: 11,
                           fontWeight: pw.FontWeight.bold,
                         ),
                       ),
-                      pw.SizedBox(height: 2),
                       pw.Text(
                         OfficeContact.address,
-                        style: const pw.TextStyle(fontSize: 10),
+                        style: const pw.TextStyle(fontSize: 7),
+                      ),
+                      pw.Text(
+                        'MF ${OfficeContact.matriculeFiscal}',
+                        style: const pw.TextStyle(fontSize: 7),
                       ),
                     ],
                   ),
@@ -96,87 +78,71 @@ Future<void> printAndShowPDF({
                     pw.Text(
                       bonLivraison,
                       style: pw.TextStyle(
-                        fontSize: 18,
+                        fontSize: 12,
                         fontWeight: pw.FontWeight.bold,
                       ),
                     ),
-                    pw.SizedBox(height: 2),
                     pw.Text(
                       '${sorted.length} Colis',
                       style: pw.TextStyle(
-                        fontSize: 13,
+                        fontSize: 10,
                         fontWeight: pw.FontWeight.bold,
                       ),
                     ),
-                    pw.SizedBox(height: 2),
                     pw.Text(
                       'Livreur : $livreurName',
-                      style: const pw.TextStyle(fontSize: 11),
+                      style: const pw.TextStyle(fontSize: 7.5),
                     ),
                     pw.Text(
                       'Véhicule : $vehicleLabel',
-                      style: const pw.TextStyle(fontSize: 11),
+                      style: const pw.TextStyle(fontSize: 7.5),
                     ),
                     pw.Text(
                       'Date : $dayLabel',
-                      style: const pw.TextStyle(fontSize: 11),
+                      style: const pw.TextStyle(fontSize: 7.5),
                     ),
                   ],
                 ),
               ],
             ),
-            pw.SizedBox(height: 10),
-            pw.Container(
-              decoration: pw.BoxDecoration(
-                border: pw.Border(
-                  top: pw.BorderSide(width: line, color: ink),
-                  left: pw.BorderSide(width: line, color: ink),
-                ),
-              ),
-              child: pw.Row(
-                children: [
-                  for (final column in kCircuitColumns)
-                    cell(
-                      column.label,
-                      flex: kCircuitColumnFlex[column.key] ?? 1,
-                      header: true,
-                    ),
-                ],
-              ),
-            ),
+            pw.SizedBox(height: 6),
           ],
         );
       },
       footer: (context) {
         return pw.Padding(
-          padding: const pw.EdgeInsets.only(top: 8),
+          padding: const pw.EdgeInsets.only(top: 2),
           child: pw.Text(
             'Page: ${context.pageNumber}/${context.pagesCount}',
-            style: const pw.TextStyle(fontSize: 11),
+            style: const pw.TextStyle(fontSize: 8),
           ),
         );
       },
       build: (context) {
+        // Single TableHelper so MultiPage packs rows to the bottom of each page.
         return [
-          pw.Container(
-            decoration: pw.BoxDecoration(
-              border: pw.Border(
-                left: pw.BorderSide(width: line, color: ink),
-              ),
+          pw.TableHelper.fromTextArray(
+            headers: [for (final column in kCircuitColumns) column.label],
+            data: [
+              for (final order in sorted)
+                [
+                  for (final column in kCircuitColumns)
+                    circuitCell(order, column.key),
+                ],
+            ],
+            columnWidths: columnWidths,
+            border: pw.TableBorder.all(color: PdfColors.black, width: 0.5),
+            headerDecoration: pw.BoxDecoration(color: headerBg),
+            headerStyle: pw.TextStyle(
+              fontWeight: pw.FontWeight.bold,
+              fontSize: 7,
             ),
-            child: pw.Column(
-              children: [
-                for (final order in sorted)
-                  pw.Row(
-                    children: [
-                      for (final column in kCircuitColumns)
-                        cell(
-                          circuitCell(order, column.key),
-                          flex: kCircuitColumnFlex[column.key] ?? 1,
-                        ),
-                    ],
-                  ),
-              ],
+            headerAlignment: pw.Alignment.centerLeft,
+            cellStyle: const pw.TextStyle(fontSize: 7.5, lineSpacing: 1),
+            cellAlignment: pw.Alignment.centerLeft,
+            cellPadding: const pw.EdgeInsets.symmetric(
+              vertical: 2,
+              horizontal: 2,
             ),
           ),
         ];
@@ -185,8 +151,6 @@ Future<void> printAndShowPDF({
   );
 
   final bytes = await pdf.save();
-  // Share only — layoutPdf first often fails/cancels on Android with no
-  // printer configured, which made the first generate look broken.
   await Printing.sharePdf(
     bytes: bytes,
     filename: 'circuit-$bonLivraison.pdf',

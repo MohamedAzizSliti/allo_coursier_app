@@ -9,6 +9,9 @@ class OfficeContact {
   static const String phoneTel = '+21625406333';
   /// Printed on PDF headers (matches web `COMPANY`).
   static const String pdfPhone = '+216 72 000 000';
+  /// From carte d'identification fiscale (Zaghouan).
   static const String address =
-      "Avenue de l'Environnement, 1100 Zaghouan, Tunisie";
+      "Av. de l'Indépendance, 1100 Zaghouan, Tunisie";
+  /// MF / TVA / catégorie / établissement secondaire.
+  static const String matriculeFiscal = '1754935/P/A/C/000';
 }

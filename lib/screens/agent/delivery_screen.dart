@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:intl/intl.dart';
 
+import '../../domain/dates.dart';
+import '../../domain/gouvernorat_groups.dart';
 import '../../l10n/l10n.dart';
 import '../../models/commande_model.dart';
 import '../../models/user_model.dart';
@@ -11,9 +13,10 @@ import '../../services/auth_service.dart';
 import '../../services/circuit_api_service.dart';
 import '../../services/commande_api_service.dart';
 import '../../services/vehicle_api_service.dart';
+import '../../theme/app_theme.dart';
 import '../../widgets/empty_state.dart';
-import '../../widgets/parcel_amounts_card.dart';
 import '../../widgets/error_banner.dart';
+import '../../widgets/parcel_amounts_card.dart';
 import '../../widgets/status_chip.dart';
 import '../../widgets/vehicle_dropdown.dart';
 import 'GenerateDeliveryPDF.dart';
@@ -87,15 +90,13 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
     });
 
     try {
-      // Same query as web delivery-circuit: vehicle + delivery day range.
-      final day = selectedDate ?? DateTime.now();
-      final start = DateTime(day.year, day.month, day.day);
-      final end = start.add(const Duration(days: 1));
+      // Same query as web delivery-circuit: vehicle + calendar dayRange.
+      final range = dayRange(selectedDate ?? DateTime.now());
       final page = await _commandeService.listCommandesPage(
         pageSize: CommandeApiService.maxPageSize,
         vehicleId: selectedCarId,
-        deliveryFrom: start.toUtc().toIso8601String(),
-        deliveryTo: end.toUtc().toIso8601String(),
+        deliveryFrom: range.deliveryFrom,
+        deliveryTo: range.deliveryTo,
       );
       if (!mounted) return;
 
@@ -129,13 +130,18 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
   }
 
   Map<String, Map<String, List<CommandeModel>>> _categorizeDeliveries() {
+    final unknown = context.s.unknown;
     final Map<String, Map<String, List<CommandeModel>>> categorizedData = {};
-    for (final order in activeDeliveries) {
-      final governorate = order.clientGouvernorat.isEmpty ? context.s.unknown : order.clientGouvernorat;
-      final status = order.status;
-      categorizedData.putIfAbsent(governorate, () => {});
-      categorizedData[governorate]!.putIfAbsent(status, () => []);
-      categorizedData[governorate]![status]!.add(order);
+    for (final group in groupOrdersByGouvernorat(
+      activeDeliveries,
+      unknownLabel: unknown,
+    )) {
+      for (final order in group.orders) {
+        categorizedData.putIfAbsent(group.gouvernorat, () => {});
+        categorizedData[group.gouvernorat]!
+            .putIfAbsent(order.status, () => [])
+            .add(order);
+      }
     }
     return categorizedData;
   }
@@ -223,118 +229,231 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
   Widget build(BuildContext context) {
     final deliveriesByGovernorate = _categorizeDeliveries();
     final totalCommandes = activeDeliveries.length;
+    final s = context.s;
 
     return Scaffold(
+      backgroundColor: AppColors.beige,
       body: Padding(
-        padding: const EdgeInsets.all(16.0),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (_error != null) ErrorBanner(message: _error!, onRetry: _fetchVehicles),
+            if (_error != null)
+              ErrorBanner(message: _error!, onRetry: _fetchVehicles),
             Text(
-              context.s.selectCar,
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              s.selectCar,
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+                color: AppColors.espresso,
+              ),
             ),
+            const SizedBox(height: 8),
             VehicleDropdown(
               vehicles: _vehicles,
               value: selectedCarId,
-              hint: context.s.selectVehicle,
+              hint: s.selectVehicle,
               onChanged: (value) {
                 setState(() => selectedCarId = value);
                 _fetchActiveDeliveries();
               },
             ),
-            const SizedBox(height: 10),
-            FilledButton(
-              onPressed: _generating ? null : () => _selectDate(context),
-              child: Text(
-                selectedDate == null
-                    ? context.s.chooseDate
-                    : DateFormat('yyyy-MM-dd').format(selectedDate!),
-              ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                FilledButton.icon(
+                  onPressed: _generating ? null : () => _selectDate(context),
+                  icon: const Icon(Icons.event_outlined, size: 18),
+                  label: Text(
+                    selectedDate == null
+                        ? s.chooseDate
+                        : DateFormat('yyyy-MM-dd').format(selectedDate!),
+                  ),
+                ),
+                const Spacer(),
+                Text(
+                  s.totalOrders(totalCommandes),
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.espresso,
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 10),
-            Text(
-              context.s.totalOrders(totalCommandes),
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             isLoading
-                ? const Center(child: CircularProgressIndicator())
+                ? const Expanded(
+                    child: Center(child: CircularProgressIndicator()),
+                  )
                 : Expanded(
                     child: deliveriesByGovernorate.isEmpty
-                        ? EmptyState(message: context.s.noDeliveries)
+                        ? EmptyState(message: s.noDeliveries)
                         : ListView(
-                      children: deliveriesByGovernorate.entries.map((entry) {
-                        final governorate = entry.key;
-                        final statuses = entry.value;
-                        final governorateTotal = statuses.values.fold(0, (sum, list) => sum + list.length);
-
-                        return ExpansionTile(
-                          title: Text(
-                            '$governorate ($governorateTotal)',
-                            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                            padding: const EdgeInsets.only(bottom: 12),
+                            children: [
+                              for (final entry
+                                  in deliveriesByGovernorate.entries)
+                                _GovernorateCircuitCard(
+                                  governorate: entry.key,
+                                  statuses: entry.value,
+                                ),
+                            ],
                           ),
-                          children: statuses.entries.map((statusEntry) {
-                            final status = statusEntry.key;
-                            final orders = statusEntry.value;
-                            return ExpansionTile(
-                              title: Row(
-                                children: [
-                                  StatusChip(status: status),
-                                  const SizedBox(width: 8),
-                                  Text('(${orders.length})'),
-                                ],
-                              ),
-                              children: orders.map((order) {
-                                return ListTile(
-                                  title: Text(context.s.orderTitle(order.displayId)),
-                                  isThreeLine: true,
-                                  subtitle: ParcelAmountLines(
-                                    colisPrice: order.produitPrixTotal,
-                                    deliveryFee: order.fraisLivraison,
-                                    dense: true,
-                                  ),
-                                  trailing: const Icon(Icons.arrow_forward, size: 16),
-                                  onTap: () {
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) => CommandeDetailsScreen(commandeId: order.id),
-                                      ),
-                                    );
-                                  },
-                                );
-                              }).toList(),
-                            );
-                          }).toList(),
-                        );
-                      }).toList(),
-                    ),
                   ),
           ],
         ),
       ),
-      bottomNavigationBar: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: FilledButton(
-          onPressed: !isLoading &&
-                  _error == null &&
-                  selectedCarId != null &&
-                  activeDeliveries.isNotEmpty &&
-                  !_generating
-              ? _generateCircuit
-              : null,
-          child: _generating
-              ? const SizedBox(
-                  height: 22,
-                  width: 22,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: Colors.white,
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 72, 12),
+          child: SizedBox(
+            width: double.infinity,
+            height: 52,
+            child: FilledButton(
+              onPressed: !isLoading &&
+                      _error == null &&
+                      selectedCarId != null &&
+                      activeDeliveries.isNotEmpty &&
+                      !_generating
+                  ? _generateCircuit
+                  : null,
+              child: _generating
+                  ? const SizedBox(
+                      height: 22,
+                      width: 22,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : Text(
+                      s.generateCircuit,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _GovernorateCircuitCard extends StatelessWidget {
+  const _GovernorateCircuitCard({
+    required this.governorate,
+    required this.statuses,
+  });
+
+  final String governorate;
+  final Map<String, List<CommandeModel>> statuses;
+
+  @override
+  Widget build(BuildContext context) {
+    final total = statuses.values.fold(0, (sum, list) => sum + list.length);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: WebSurfaces.card(radius: 16),
+      clipBehavior: Clip.antiAlias,
+      child: Theme(
+        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          initiallyExpanded: true,
+          tilePadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+          childrenPadding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
+          title: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  governorate,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.espresso,
                   ),
-                )
-              : Text(context.s.generateCircuit),
+                ),
+              ),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: AppColors.brand.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  '$total',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.brand,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          children: [
+            for (final statusEntry in statuses.entries)
+              Theme(
+                data: Theme.of(context)
+                    .copyWith(dividerColor: Colors.transparent),
+                child: ExpansionTile(
+                  tilePadding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 0),
+                  childrenPadding: const EdgeInsets.only(bottom: 4),
+                  title: Row(
+                    children: [
+                      StatusChip(status: statusEntry.key),
+                      const SizedBox(width: 8),
+                      Text(
+                        '(${statusEntry.value.length})',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textMedium,
+                        ),
+                      ),
+                    ],
+                  ),
+                  children: [
+                    for (final order in statusEntry.value)
+                      ListTile(
+                        dense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 2,
+                        ),
+                        title: Text(
+                          context.s.orderTitle(order.displayId),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.espresso,
+                          ),
+                        ),
+                        isThreeLine: true,
+                        subtitle: ParcelAmountLines(
+                          colisPrice: order.produitPrixTotal,
+                          deliveryFee: order.fraisLivraison,
+                          dense: true,
+                        ),
+                        trailing: const Icon(
+                          Icons.chevron_right,
+                          size: 20,
+                          color: AppColors.brand,
+                        ),
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => CommandeDetailsScreen(
+                                commandeId: order.id,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                  ],
+                ),
+              ),
+          ],
         ),
       ),
     );
