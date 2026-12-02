@@ -219,14 +219,30 @@ class UserModel {
   }
 
   Map<String, dynamic> toProfileBody() {
+    final digits = _tunisianPhone(phone);
     return {
-      if (!_blank(phone)) 'phone': phone,
-      if (!_blank(address)) 'address': address,
-      if (!_blank(city)) 'city': city,
-      if (!_blank(gouvernorat)) 'gouvernorat': gouvernorat,
-      if (!_blank(company)) 'company': company,
-      if (!_blank(cin)) 'cin': cin,
+      if (digits != null) 'phone': digits,
+      if (!_blank(address)) 'address': address!.trim(),
+      if (!_blank(city)) 'city': city!.trim(),
+      if (!_blank(gouvernorat)) 'gouvernorat': gouvernorat!.trim(),
+      if (!_blank(company)) 'company': company!.trim(),
+      if (!_blank(cin)) 'cin': cin!.trim(),
     };
+  }
+
+  /// 8-digit Tunisian mobile (same rule as web `tunisianPhone`).
+  static String? _tunisianPhone(String? raw) {
+    if (raw == null) return null;
+    for (final part in raw.split(RegExp(r'[/,;|]'))) {
+      var digits = part.replaceAll(RegExp(r'\D'), '');
+      if (digits.startsWith('00216') && digits.length == 13) {
+        digits = digits.substring(5);
+      } else if (digits.startsWith('216') && digits.length == 11) {
+        digits = digits.substring(3);
+      }
+      if (RegExp(r'^[2-9]\d{7}$').hasMatch(digits)) return digits;
+    }
+    return null;
   }
 
   Map<String, dynamic> toLocalCard() {

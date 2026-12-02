@@ -7,6 +7,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
 import '../config/office_contact.dart';
+import '../domain/colis_print_amounts.dart';
 import '../domain/monthly_invoice.dart';
 import '../models/commande_model.dart';
 import '../models/parcel_status.dart';
@@ -139,6 +140,10 @@ Future<pw.Document> buildOrdersPdfDocument(
         : order.expediteurName;
     final expediteurPhone = resolved?.phone;
     final orderId = order.displayId.isNotEmpty ? order.displayId : order.id;
+    final amounts = colisPrintAmounts(
+      order.produitPrixTotal,
+      order.fraisLivraison,
+    );
 
     pdf.addPage(
       pw.Page(
@@ -174,6 +179,10 @@ Future<pw.Document> buildOrdersPdfDocument(
                         pw.Text(
                           OfficeContact.pdfPhone,
                           style: const pw.TextStyle(color: _muted, fontSize: 10),
+                        ),
+                        pw.Text(
+                          'MF ${OfficeContact.matriculeFiscal}',
+                          style: const pw.TextStyle(color: _muted, fontSize: 9),
                         ),
                       ],
                     ),
@@ -211,23 +220,27 @@ Future<pw.Document> buildOrdersPdfDocument(
                 _productTable(order.produitList),
               ],
               _field(
-                'Prix colis',
-                '${(order.produitPrixTotal - order.fraisLivraison).clamp(0, double.infinity).toStringAsFixed(2)} TND',
+                'Commande',
+                '${amounts.commande.toStringAsFixed(2)} TND',
+              ),
+              _field(
+                '19%',
+                '${amounts.tax19.toStringAsFixed(2)} TND',
               ),
               _field(
                 'Frais de livraison',
-                '${order.fraisLivraison.toStringAsFixed(2)} TND',
+                '${amounts.fee.toStringAsFixed(2)} TND',
               ),
               _field(
                 'Total',
-                '${order.produitPrixTotal.toStringAsFixed(2)} TND',
+                '${amounts.total.toStringAsFixed(2)} TND',
               ),
               _section('Expéditeur'),
               _field('Nom', expediteurName),
               _field('Téléphone', expediteurPhone ?? '-'),
               pw.Spacer(),
               pw.Text(
-                OfficeContact.address,
+                '${OfficeContact.address}\nMF ${OfficeContact.matriculeFiscal}',
                 textAlign: pw.TextAlign.center,
                 style: const pw.TextStyle(fontSize: 8, color: _muted),
               ),

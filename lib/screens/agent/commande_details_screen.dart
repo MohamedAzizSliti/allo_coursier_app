@@ -15,6 +15,7 @@ import '../../services/commande_api_service.dart';
 import '../../services/parcel_transition_service.dart';
 import '../../services/pdf_preview.dart';
 import '../../services/vehicle_api_service.dart';
+import '../../theme/app_theme.dart';
 import '../../widgets/error_banner.dart';
 import '../../widgets/livreur_picker_sheet.dart';
 import '../../widgets/parcel_amounts_card.dart';
@@ -223,6 +224,189 @@ class _CommandeDetailsScreenState extends State<CommandeDetailsScreen> {
     );
   }
 
+  Future<void> _editColisFields() async {
+    final order = _commande;
+    if (order == null) return;
+    final nomCtrl = TextEditingController(text: order.clientNom);
+    final phoneCtrl = TextEditingController(text: order.clientTelephone);
+    final adresseCtrl = TextEditingController(text: order.clientAdresse);
+    final villeCtrl = TextEditingController(text: order.clientVille);
+    final gouvCtrl = TextEditingController(text: order.clientGouvernorat);
+    final produitCtrl = TextEditingController(text: order.produitNom);
+    final totalCtrl = TextEditingController(
+      text: order.produitPrixTotal.toStringAsFixed(3),
+    );
+    final feeCtrl = TextEditingController(
+      text: order.fraisLivraison.toStringAsFixed(3),
+    );
+    final reasonCtrl = TextEditingController(text: order.reason ?? '');
+    var selectedStatus = order.status;
+    var deliveryDay = order.deliveryDateTime != null
+        ? DateTime(
+            order.deliveryDateTime!.year,
+            order.deliveryDateTime!.month,
+            order.deliveryDateTime!.day,
+          )
+        : DateTime.now();
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setLocal) {
+            return AlertDialog(
+              title: const Text('Modifier le colis'),
+              content: SizedBox(
+                width: 420,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      DropdownButtonFormField<String>(
+                        initialValue: selectedStatus,
+                        decoration: const InputDecoration(labelText: 'Statut'),
+                        items: [
+                          for (final status in ParcelStatus.values)
+                            DropdownMenuItem(
+                              value: status.apiValue,
+                              child: Text(status.label),
+                            ),
+                        ],
+                        onChanged: (value) {
+                          if (value != null) {
+                            setLocal(() => selectedStatus = value);
+                          }
+                        },
+                      ),
+                      TextField(
+                        controller: reasonCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Motif (optionnel)',
+                        ),
+                      ),
+                      TextField(
+                        controller: nomCtrl,
+                        decoration: const InputDecoration(labelText: 'Nom client'),
+                      ),
+                      TextField(
+                        controller: phoneCtrl,
+                        decoration: const InputDecoration(labelText: 'Téléphone'),
+                        keyboardType: TextInputType.phone,
+                      ),
+                      TextField(
+                        controller: adresseCtrl,
+                        decoration: const InputDecoration(labelText: 'Adresse'),
+                      ),
+                      TextField(
+                        controller: villeCtrl,
+                        decoration: const InputDecoration(labelText: 'Ville'),
+                      ),
+                      TextField(
+                        controller: gouvCtrl,
+                        decoration: const InputDecoration(labelText: 'Gouvernorat'),
+                      ),
+                      TextField(
+                        controller: produitCtrl,
+                        decoration: const InputDecoration(labelText: 'Produit'),
+                      ),
+                      TextField(
+                        controller: totalCtrl,
+                        decoration: const InputDecoration(labelText: 'Total TTC (DT)'),
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                      ),
+                      TextField(
+                        controller: feeCtrl,
+                        decoration:
+                            const InputDecoration(labelText: 'Frais livraison (DT)'),
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Date de livraison'),
+                        subtitle: Text(DateFormat('yyyy-MM-dd').format(deliveryDay)),
+                        trailing: const Icon(Icons.calendar_today),
+                        onTap: () async {
+                          final picked = await showDatePicker(
+                            context: ctx,
+                            initialDate: deliveryDay,
+                            firstDate: DateTime(2020),
+                            lastDate: DateTime.now().add(const Duration(days: 365)),
+                          );
+                          if (picked != null) {
+                            setLocal(() => deliveryDay = picked);
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: Text(context.s.cancel),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: const Text('Enregistrer'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    if (saved != true || !mounted) {
+      nomCtrl.dispose();
+      phoneCtrl.dispose();
+      adresseCtrl.dispose();
+      villeCtrl.dispose();
+      gouvCtrl.dispose();
+      produitCtrl.dispose();
+      totalCtrl.dispose();
+      feeCtrl.dispose();
+      reasonCtrl.dispose();
+      return;
+    }
+
+    final total = double.tryParse(totalCtrl.text.replaceAll(',', '.'));
+    final fee = double.tryParse(feeCtrl.text.replaceAll(',', '.'));
+    final reason = reasonCtrl.text.trim();
+    final body = <String, dynamic>{
+      'status': selectedStatus,
+      'reason': reason.isEmpty ? null : reason,
+      'client_nom': nomCtrl.text.trim(),
+      'client_telephone': phoneCtrl.text.trim(),
+      'client_adresse': adresseCtrl.text.trim(),
+      'client_ville': villeCtrl.text.trim(),
+      'client_gouvernorat': gouvCtrl.text.trim(),
+      'produit_nom': produitCtrl.text.trim(),
+      'delivery_date': DateFormat('yyyy-MM-dd').format(deliveryDay),
+      if (total != null) 'produit_prix_total': total,
+      if (fee != null) 'frais_livraison': fee,
+    };
+    nomCtrl.dispose();
+    phoneCtrl.dispose();
+    adresseCtrl.dispose();
+    villeCtrl.dispose();
+    gouvCtrl.dispose();
+    produitCtrl.dispose();
+    totalCtrl.dispose();
+    feeCtrl.dispose();
+    reasonCtrl.dispose();
+
+    await _run(
+      () => _commandeService.patchCommande(widget.commandeId, body),
+      'Colis mis à jour',
+    );
+  }
+
   Future<void> _returnToDepot() async {
     await _run(
       () => _commandeService.patchCommande(widget.commandeId, {
@@ -400,6 +584,24 @@ class _CommandeDetailsScreenState extends State<CommandeDetailsScreen> {
                     Row(
                       children: [
                         StatusChip(status: commande.status),
+                        if (commande.hadRetour &&
+                            commande.status == 'En dépôt') ...[
+                          const SizedBox(width: 8),
+                          Chip(
+                            label: Text(s.retourStatus),
+                            backgroundColor:
+                                AppColors.retour.withValues(alpha: 0.12),
+                            labelStyle: const TextStyle(
+                              color: AppColors.retour,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12,
+                            ),
+                            side: BorderSide(
+                              color: AppColors.retour.withValues(alpha: 0.3),
+                            ),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                        ],
                         const SizedBox(width: 8),
                         Chip(label: Text(commande.paid ? s.paid : s.unpaid)),
                       ],
@@ -417,9 +619,20 @@ class _CommandeDetailsScreenState extends State<CommandeDetailsScreen> {
                         padding: EdgeInsets.all(12),
                         child: CircularProgressIndicator(),
                       ),
+                    if (_transitions.canDeleteCommande(_role)) ...[
+                      const SizedBox(height: 20),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: _busy ? null : _editColisFields,
+                          icon: const Icon(Icons.edit_outlined),
+                          label: const Text('Modifier le colis'),
+                        ),
+                      ),
+                    ],
                     if (status != null &&
                         _transitions.canReassignDelivery(status, _role)) ...[
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 12),
                       SizedBox(
                         width: double.infinity,
                         child: OutlinedButton.icon(

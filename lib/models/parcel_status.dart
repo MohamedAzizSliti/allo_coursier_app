@@ -5,6 +5,7 @@ enum ParcelStatus {
   enRoute,
   livrer,
   relivrer,
+  retour,
   annuler,
 }
 
@@ -21,6 +22,8 @@ extension ParcelStatusX on ParcelStatus {
         return 'Livrer';
       case ParcelStatus.relivrer:
         return 'Relivrer';
+      case ParcelStatus.retour:
+        return 'Retour';
       case ParcelStatus.annuler:
         return 'Annuler';
     }
@@ -56,6 +59,9 @@ ParcelStatus? parseParcelStatus(String? raw) {
     case 'Relivrer':
     case 'REDELIVER':
       return ParcelStatus.relivrer;
+    case 'Retour':
+    case 'RETURN':
+      return ParcelStatus.retour;
     case 'Annuler':
     case 'Annulé':
     case 'REJECTED':
@@ -71,7 +77,20 @@ const shipmentFilters = [
   'En dépôt',
   'En route',
   'Relivrer',
+  'Retour',
   'Livré',
   'Payé',
   'Annuler',
 ];
+
+/// Livreur En route outcomes — Relivrer only after a prior Retour (`had_retour`).
+List<String> livreurOutcomeActions({required bool hadRetour}) {
+  if (hadRetour) {
+    return const ['Livrer', 'Retour', 'Relivrer', 'Annuler'];
+  }
+  return const ['Livrer', 'Retour', 'Annuler'];
+}
+
+bool livreurOutcomeShowsMotif(String action) {
+  return action == 'Retour' || action == 'Relivrer' || action == 'Annuler';
+}

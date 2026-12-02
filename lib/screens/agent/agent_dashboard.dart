@@ -7,6 +7,7 @@ import '../settings/settings_screen.dart';
 import '../../services/session_controller.dart';
 import '../../widgets/language_toggle.dart';
 import '../../widgets/lazy_indexed_stack.dart';
+import 'admin_activity_screen.dart';
 import 'admin_transactions_screen.dart';
 import 'commande_screen.dart';
 import 'dashboard_screen.dart';
@@ -234,6 +235,19 @@ class _AgentDashboardState extends State<AgentDashboard> {
                     context,
                     MaterialPageRoute(
                       builder: (_) => const AdminTransactionsScreen(),
+                    ),
+                  );
+                },
+              ),
+              _DrawerItem(
+                icon: Icons.history_rounded,
+                title: s.activity,
+                onTap: () {
+                  Navigator.pop(context);
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const AdminActivityScreen(),
                     ),
                   );
                 },

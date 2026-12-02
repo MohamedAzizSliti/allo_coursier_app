@@ -47,11 +47,38 @@ void main() {
     svc.assertValid(ParcelStatus.relivrer, ParcelStatus.enRoute);
     svc.assertValid(ParcelStatus.relivrer, ParcelStatus.enDepot);
     svc.assertValid(ParcelStatus.enRoute, ParcelStatus.livrer);
+    svc.assertValid(ParcelStatus.enRoute, ParcelStatus.retour);
     svc.assertValid(ParcelStatus.enRoute, ParcelStatus.annuler);
+    svc.assertValid(ParcelStatus.retour, ParcelStatus.enDepot);
     svc.assertValid(ParcelStatus.annuler, ParcelStatus.enDepot);
     expect(
       () => svc.assertValid(ParcelStatus.enCours, ParcelStatus.enRoute),
       throwsA(isA<AlloException>().having((e) => e.isConflict, 'conflict', true)),
+    );
+  });
+
+  test('staff scan offers retour dépôt for Annuler and Retour', () {
+    expect(
+      svc.scanIntent(ParcelStatus.annuler, OfficeRole.admin),
+      ScanIntent.retourDepot,
+    );
+    expect(
+      svc.scanIntent(ParcelStatus.retour, OfficeRole.agent),
+      ScanIntent.retourDepot,
+    );
+    expect(svc.canReturnToDepot(ParcelStatus.retour, OfficeRole.agent), isTrue);
+    expect(svc.canLivreurRelivrer(hadRetour: false), isFalse);
+    expect(svc.canLivreurRelivrer(hadRetour: true), isTrue);
+  });
+
+  test('livreur outcomes hide Relivrer until had_retour', () {
+    expect(
+      livreurOutcomeActions(hadRetour: false),
+      ['Livrer', 'Retour', 'Annuler'],
+    );
+    expect(
+      livreurOutcomeActions(hadRetour: true),
+      ['Livrer', 'Retour', 'Relivrer', 'Annuler'],
     );
   });
 

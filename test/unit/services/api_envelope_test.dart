@@ -264,4 +264,63 @@ void main() {
     await api.get('/dashboard');
     expect(hits, 2);
   });
+
+  test('GET 403 session after failed refresh throws unauthorized', () async {
+    final store = MemoryTokenStore();
+    await store.write(ApiConfig.accessTokenKey, 'old');
+    await store.write(ApiConfig.refreshTokenKey, 'bad-ref');
+    final dio = Dio(
+      BaseOptions(
+        baseUrl: 'https://example.test/api/mobile',
+        validateStatus: (status) => status != null && status < 500,
+      ),
+    );
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          if (options.path == '/auth/refresh') {
+            handler.resolve(
+              Response(
+                requestOptions: options,
+                statusCode: 403,
+                data: {
+                  'success': false,
+                  'error': {
+                    'code': 'forbidden',
+                    'message': 'Session invalide ou expirée.',
+                  },
+                },
+              ),
+            );
+            return;
+          }
+          handler.resolve(
+            Response(
+              requestOptions: options,
+              statusCode: 403,
+              data: {
+                'success': false,
+                'error': {
+                  'code': 'forbidden',
+                  'message': 'Session invalide ou expirée.',
+                },
+              },
+            ),
+          );
+        },
+      ),
+    );
+    final api = AlloApi.test(dio: dio, store: store);
+    await api.loadToken();
+    expect(
+      () => api.getPage('/commandes', {'page': 0, 'shipment': 'Payé'}),
+      throwsA(
+        isA<AlloException>().having(
+          (e) => e.isUnauthorized,
+          'isUnauthorized',
+          true,
+        ),
+      ),
+    );
+  });
 }

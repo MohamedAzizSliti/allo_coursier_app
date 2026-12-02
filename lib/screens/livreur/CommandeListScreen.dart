@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../domain/gouvernorat_groups.dart';
 import '../../l10n/l10n.dart';
 import '../../models/commande_model.dart';
 import '../../models/parcel_status.dart';
@@ -158,28 +159,99 @@ class _CommandeListScreenState extends State<CommandeListScreen> {
                         ),
                       ],
                     )
-                  : ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      itemCount: _commandes.length,
-                      itemBuilder: (context, index) {
-                        final commande = _commandes[index];
-                        return DriverParcelCard(
-                          commande: commande,
-                          onOpen: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) => CommandeDetailsScreen(
-                                  commandeId: commande.id,
-                                ),
-                              ),
-                            );
-                          },
-                        );
-                      },
-                    ),
+                  : _GroupedCommandeList(commandes: _commandes),
             ),
+    );
+  }
+}
+
+sealed class _GroupedListItem {
+  const _GroupedListItem();
+}
+
+class _GroupedHeaderItem extends _GroupedListItem {
+  const _GroupedHeaderItem({required this.title, required this.count});
+  final String title;
+  final int count;
+}
+
+class _GroupedOrderItem extends _GroupedListItem {
+  const _GroupedOrderItem(this.commande);
+  final CommandeModel commande;
+}
+
+class _GroupedCommandeList extends StatelessWidget {
+  const _GroupedCommandeList({required this.commandes});
+
+  final List<CommandeModel> commandes;
+
+  @override
+  Widget build(BuildContext context) {
+    final groups = groupOrdersByGouvernorat(
+      commandes,
+      unknownLabel: context.s.unknown,
+    );
+    final items = <_GroupedListItem>[
+      for (final group in groups) ...[
+        _GroupedHeaderItem(title: group.gouvernorat, count: group.count),
+        for (final order in group.orders) _GroupedOrderItem(order),
+      ],
+    ];
+
+    return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      physics: const AlwaysScrollableScrollPhysics(),
+      itemCount: items.length,
+      itemBuilder: (context, index) {
+        final item = items[index];
+        return switch (item) {
+          _GroupedHeaderItem(:final title, :final count) => Padding(
+              padding: const EdgeInsets.fromLTRB(4, 8, 4, 6),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.espresso,
+                      ),
+                    ),
+                  ),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: AppColors.brand.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '$count',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.brand,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          _GroupedOrderItem(:final commande) => DriverParcelCard(
+              commande: commande,
+              onOpen: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) =>
+                        CommandeDetailsScreen(commandeId: commande.id),
+                  ),
+                );
+              },
+            ),
+        };
+      },
     );
   }
 }

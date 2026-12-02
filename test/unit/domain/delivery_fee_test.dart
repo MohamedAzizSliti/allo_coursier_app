@@ -27,4 +27,24 @@ void main() {
       9,
     );
   });
+
+  test('no products or no zone yet → 0 fee', () {
+    expect(deliveryFeeFor(gouvernorat: 'Tunis', kg: 0), 0);
+    expect(deliveryFeeFor(gouvernorat: '', kg: 2), 0);
+  });
+
+  test('resolveDeliveryFee prefers live tarif under 10 kg', () {
+    expect(
+      resolveDeliveryFee(totalKg: 4, categoryTarif: 8, storedFrais: 12),
+      8,
+    );
+    expect(
+      resolveDeliveryFee(totalKg: 12, categoryTarif: 8, storedFrais: 12),
+      12,
+    );
+    expect(
+      resolveDeliveryFee(totalKg: 15, categoryTarif: 8),
+      15,
+    );
+  });
 }

@@ -55,7 +55,7 @@ class PaymentApiService {
       if (expediteurId != null && expediteurId.trim().isNotEmpty)
         'expediteurId': expediteurId.trim(),
     };
-    final data = await _api.get('/payments/payout-sums', query);
+    final data = await _api.get('/payments/payout-sums', query, true);
     return PayoutSums.fromJson(data);
   }
 

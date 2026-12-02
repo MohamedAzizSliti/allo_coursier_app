@@ -12,6 +12,7 @@ import '../../widgets/empty_state.dart';
 import '../../widgets/error_banner.dart';
 import '../../widgets/filter_chip_bar.dart';
 import '../../widgets/order_list_card.dart';
+import '../../widgets/paged_scroll.dart';
 import 'order_details_screen.dart';
 
 class OrdersScreen extends StatefulWidget {
@@ -32,6 +33,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
   int _page = 0;
   bool _loading = false;
   bool _loadingMore = false;
+  bool _selecting = false;
+  bool _printing = false;
+  final Set<String> _selected = {};
   String? _error;
   String _selectedStatus = 'Tous';
   DateTime? _from;
@@ -44,6 +48,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
     'En route',
     'Livrer',
     'Relivrer',
+    'Retour',
     'Annuler',
     'Payé',
     'Non payé',
@@ -66,7 +71,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
   void _onScroll() {
     if (_loadingMore || _loading) return;
     if (_commandes.length >= _total) return;
-    if (_scroll.position.pixels > _scroll.position.maxScrollExtent - 240) {
+    if (shouldLoadMoreOnScroll(_scroll)) {
       _fetch();
     }
   }
@@ -94,6 +99,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
         _page = 0;
         _error = null;
         _loading = _commandes.isEmpty;
+        _selected.clear();
       });
     } else {
       setState(() => _loadingMore = true);
@@ -170,6 +176,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
       _from = DateTime(range.start.year, range.start.month, range.start.day);
       _to = DateTime(range.end.year, range.end.month, range.end.day)
           .add(const Duration(days: 1));
+      _pruneSelectionTo(_filtered);
     });
   }
 
@@ -196,8 +203,60 @@ class _OrdersScreenState extends State<OrdersScreen> {
     );
   }
 
-  void _printOrder(CommandeModel commande) {
-    showPdfPreview(commande);
+  void _pruneSelectionTo(List<CommandeModel> rows) {
+    final visible = rows.map((r) => r.id).toSet();
+    _selected.removeWhere((id) => !visible.contains(id));
+  }
+
+  List<CommandeModel> _ordersForPrint(List<CommandeModel> rows) =>
+      rows.where((r) => _selected.contains(r.id)).toList();
+
+  Future<void> _printOrder(CommandeModel commande) async {
+    final ok = await showPdfPreview(commande);
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.s.cannotPrintOrders)),
+      );
+    }
+  }
+
+  void _toggleSelecting() {
+    setState(() {
+      _selecting = !_selecting;
+      if (!_selecting) {
+        _selected.clear();
+      } else {
+        _pruneSelectionTo(_filtered);
+      }
+    });
+  }
+
+  void _selectAllFiltered(List<CommandeModel> rows) {
+    setState(() {
+      _selected
+        ..clear()
+        ..addAll(rows.map((r) => r.id));
+    });
+  }
+
+  Future<void> _printSelected(List<CommandeModel> rows) async {
+    if (_printing) return;
+    final orders = _ordersForPrint(rows);
+    if (orders.isEmpty) {
+      setState(() => _pruneSelectionTo(rows));
+      return;
+    }
+    setState(() => _printing = true);
+    try {
+      final ok = await showOrdersPdfPreview(orders);
+      if (!ok && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.s.cannotPrintOrders)),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _printing = false);
+    }
   }
 
   void _viewOrderDetails(CommandeModel commande) {
@@ -213,6 +272,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
   Widget build(BuildContext context) {
     final s = context.s;
     final rows = _filtered;
+    final printable = _ordersForPrint(rows);
     return Scaffold(
       body: Column(
         children: [
@@ -252,6 +312,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                     onPressed: () => setState(() {
                       _from = null;
                       _to = null;
+                      _pruneSelectionTo(_filtered);
                     }),
                     icon: const Icon(Icons.clear),
                   ),
@@ -262,20 +323,68 @@ class _OrdersScreenState extends State<OrdersScreen> {
             values: _statusList,
             selected: _selectedStatus,
             labelOf: (status) => statusLabel(status, s),
-            onSelected: (value) => setState(() => _selectedStatus = value),
+            onSelected: (value) => setState(() {
+              _selectedStatus = value;
+              _pruneSelectionTo(_filtered);
+            }),
           ),
           if (_loading && _commandes.isNotEmpty)
             const LinearProgressIndicator(minHeight: 2),
           if (_total > 0)
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: Text(
-                  _sum == null
-                      ? s.orderCount(_total)
-                      : s.orderCountWithSum(_total, _sum!.toStringAsFixed(2)),
-                ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _sum == null
+                          ? s.orderCount(_total)
+                          : s.orderCountWithSum(
+                              _total,
+                              _sum!.toStringAsFixed(2),
+                            ),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: rows.isEmpty ? null : _toggleSelecting,
+                    icon: Icon(
+                      _selecting ? Icons.close : Icons.checklist_outlined,
+                      size: 18,
+                    ),
+                    label: Text(_selecting ? s.clearSelection : s.selectOrders),
+                  ),
+                ],
+              ),
+            ),
+          if (_selecting && rows.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
+              child: Wrap(
+                spacing: 4,
+                runSpacing: 0,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  TextButton(
+                    onPressed: () => _selectAllFiltered(rows),
+                    child: Text(s.selectAllUnpaid),
+                  ),
+                  if (printable.isNotEmpty)
+                    TextButton(
+                      onPressed: () => setState(() => _selected.clear()),
+                      child: Text(s.clearSelection),
+                    ),
+                  if (printable.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: Text(
+                        s.selectedForPrint(printable.length),
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: Colors.grey.shade800,
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
           Expanded(
@@ -306,14 +415,56 @@ class _OrdersScreenState extends State<OrdersScreen> {
                               final commande = rows[index];
                               return OrderListCard(
                                 commande: commande,
+                                selected: _selected.contains(commande.id),
+                                onSelectedChanged: _selecting
+                                    ? (v) => setState(() {
+                                          if (v) {
+                                            _selected.add(commande.id);
+                                          } else {
+                                            _selected.remove(commande.id);
+                                          }
+                                        })
+                                    : null,
                                 onView: () => _viewOrderDetails(commande),
-                                onPrint: () => _printOrder(commande),
+                                onPrint: _selecting
+                                    ? null
+                                    : () => _printOrder(commande),
                                 showDeliveryFee: false,
                               );
                             },
                           ),
                   ),
           ),
+          if (_selecting)
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: !_printing && printable.isNotEmpty
+                        ? () => _printSelected(rows)
+                        : null,
+                    icon: _printing
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.picture_as_pdf_outlined),
+                    label: Text(
+                      printable.isEmpty
+                          ? s.printSelected
+                          : '${s.printSelected} (${printable.length})',
+                    ),
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );

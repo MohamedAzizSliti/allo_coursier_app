@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../l10n/l10n.dart';
 import '../../services/auth_api_service.dart';
-import '../../services/notification_api_service.dart';
 import '../../services/session_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/language_toggle.dart';
@@ -46,11 +45,9 @@ class _LoginScreenState extends State<LoginScreen> {
       final password = _passwordController.text.trim();
 
       final user = await _authService.login(email, password);
-      try {
-        await NotificationApiService().registerPushTokenIfAvailable();
-      } catch (_) {}
       if (!mounted) return;
 
+      // signedIn() registers the FCM token after the session is live.
       await SessionController.instance.signedIn(user.role, user: user);
       if (!mounted) return;
       if (!SessionController.instance.isSignedIn) {

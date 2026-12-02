@@ -4,12 +4,15 @@ import 'package:intl/intl.dart';
 import '../../l10n/l10n.dart';
 import '../../models/commande_model.dart';
 import '../../models/parcel_status.dart';
+import '../../services/api_client.dart';
 import '../../services/commande_api_service.dart';
+import '../../services/pdf_preview.dart';
+import '../../theme/app_theme.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/error_banner.dart';
 import '../../widgets/filter_chip_bar.dart';
 import '../../widgets/order_list_card.dart';
-import '../../services/pdf_preview.dart';
+import '../../widgets/paged_scroll.dart';
 import 'commande_details_screen.dart';
 
 class PagedOrdersView extends StatefulWidget {
@@ -37,6 +40,11 @@ class _PagedOrdersViewState extends State<PagedOrdersView> {
   bool _loading = false;
   bool _loadingMore = false;
   bool _refreshing = false;
+  bool _fetchInFlight = false;
+  int _fetchGen = 0;
+  bool _selecting = false;
+  bool _printing = false;
+  final Set<String> _selected = {};
   String? _error;
   late String _shipment = widget.initialShipment;
 
@@ -71,11 +79,24 @@ class _PagedOrdersViewState extends State<PagedOrdersView> {
       _day!.day == _today.day;
 
   void _onScroll() {
-    if (_loadingMore || _loading) return;
+    if (_fetchInFlight || _loadingMore || _loading) return;
     if (_rows.length >= _total) return;
-    if (_scroll.position.pixels > _scroll.position.maxScrollExtent - 240) {
+    if (shouldLoadMoreOnScroll(_scroll)) {
       _fetch();
     }
+  }
+
+  void _prefetchIfViewportNotFilled() {
+    scheduleFillViewportPrefetch(
+      scroll: _scroll,
+      canPrefetch: () =>
+          mounted &&
+          !_fetchInFlight &&
+          !_loading &&
+          !_loadingMore &&
+          _rows.length < _total,
+      loadMore: _fetch,
+    );
   }
 
   String? _isoDay(DateTime? d) =>
@@ -106,13 +127,61 @@ class _PagedOrdersViewState extends State<PagedOrdersView> {
     _setDay(picked);
   }
 
+  void _toggleSelecting() {
+    setState(() {
+      _selecting = !_selecting;
+      if (!_selecting) _selected.clear();
+    });
+  }
+
+  void _selectAllLoaded() {
+    setState(() {
+      _selected
+        ..clear()
+        ..addAll(_rows.map((r) => r.id));
+    });
+  }
+
+  Future<void> _printSelected() async {
+    if (_printing) return;
+    final orders = _rows.where((r) => _selected.contains(r.id)).toList();
+    if (orders.isEmpty) {
+      setState(() => _selected.clear());
+      return;
+    }
+    setState(() => _printing = true);
+    try {
+      final ok = await showOrdersPdfPreview(orders);
+      if (!ok && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.s.cannotPrintOrders)),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _printing = false);
+    }
+  }
+
+  Future<void> _printOne(CommandeModel commande) async {
+    final ok = await showPdfPreview(commande);
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.s.cannotPrintOrders)),
+      );
+    }
+  }
+
   Future<void> _fetch({bool reset = false}) async {
+    if (_fetchInFlight && !reset) return;
+    final gen = ++_fetchGen;
+    _fetchInFlight = true;
     if (reset) {
       setState(() {
         _page = 0;
         _error = null;
         _loading = _rows.isEmpty;
         _refreshing = _rows.isNotEmpty;
+        _selected.clear();
       });
     } else {
       setState(() => _loadingMore = true);
@@ -120,6 +189,7 @@ class _PagedOrdersViewState extends State<PagedOrdersView> {
     try {
       final page = await _commandeService.listCommandesPage(
         page: reset ? 0 : _page,
+        pageSize: CommandeApiService.maxPageSize,
         shipment: _shipment,
         search: _searchController.text,
         deliveryFrom: _isoDay(_day),
@@ -127,7 +197,7 @@ class _PagedOrdersViewState extends State<PagedOrdersView> {
             ? null
             : _isoDay(_day!.add(const Duration(days: 1))),
       );
-      if (!mounted) return;
+      if (!mounted || gen != _fetchGen) return;
       setState(() {
         if (reset) {
           _rows = page.rows;
@@ -142,14 +212,30 @@ class _PagedOrdersViewState extends State<PagedOrdersView> {
         _refreshing = false;
         _error = null;
       });
-    } catch (_) {
-      if (!mounted) return;
+      _prefetchIfViewportNotFilled();
+    } catch (e) {
+      if (!mounted || gen != _fetchGen) return;
+      final message = e is AlloException ? e.message : context.s.cannotLoadOrders;
+      // Keep already-loaded rows — a failed page-2 / prefetch must not blank Colis.
+      if (!reset && _rows.isNotEmpty) {
+        setState(() {
+          _loading = false;
+          _loadingMore = false;
+          _refreshing = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(message)),
+        );
+        return;
+      }
       setState(() {
         _loading = false;
         _loadingMore = false;
         _refreshing = false;
-        _error = context.s.cannotLoadOrders;
+        _error = message;
       });
+    } finally {
+      if (gen == _fetchGen) _fetchInFlight = false;
     }
   }
 
@@ -243,17 +329,63 @@ class _PagedOrdersViewState extends State<PagedOrdersView> {
         if (_refreshing) const LinearProgressIndicator(minHeight: 2),
         if (_total > 0)
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: Text(s.orderCount(_total)),
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        s.orderCount(_total),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.espresso,
+                        ),
+                      ),
+                    ),
+                    if (!_selecting)
+                      TextButton.icon(
+                        onPressed: _rows.isEmpty ? null : _toggleSelecting,
+                        icon: const Icon(Icons.checklist_outlined, size: 18),
+                        label: Text(s.selectOrders),
+                      )
+                    else ...[
+                      TextButton(
+                        onPressed: _selectAllLoaded,
+                        child: Text(s.selectAllUnpaid),
+                      ),
+                      TextButton.icon(
+                        onPressed: _toggleSelecting,
+                        icon: const Icon(Icons.close, size: 18),
+                        label: Text(s.clearSelection),
+                      ),
+                    ],
+                  ],
+                ),
+                if (_selecting && _selected.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      s.selectedForPrint(_selected.length),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.brand,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
         Expanded(
           child: _loading
               ? const Center(child: CircularProgressIndicator())
-              : _error != null
-                  ? ErrorBanner(message: _error!, onRetry: () => _fetch(reset: true))
+              : _error != null && _rows.isEmpty
+                  ? ErrorBanner(
+                      message: _error!,
+                      onRetry: () => _fetch(reset: true),
+                    )
                   : RefreshIndicator(
                       onRefresh: () => _fetch(reset: true),
                       child: _rows.isEmpty
@@ -261,17 +393,42 @@ class _PagedOrdersViewState extends State<PagedOrdersView> {
                           : ListView.builder(
                               controller: _scroll,
                               padding: const EdgeInsets.all(10),
-                              itemCount: _rows.length + (_loadingMore ? 1 : 0),
+                              itemCount: _rows.length +
+                                  (_loadingMore ? 1 : 0) +
+                                  (_error != null ? 1 : 0),
                               itemBuilder: (context, index) {
-                                if (index >= _rows.length) {
-                                  return const Padding(
-                                    padding: EdgeInsets.all(16),
-                                    child: Center(child: CircularProgressIndicator()),
+                                if (_error != null && index == 0) {
+                                  return Padding(
+                                    padding: const EdgeInsets.only(bottom: 8),
+                                    child: ErrorBanner(
+                                      message: _error!,
+                                      onRetry: () => _fetch(reset: true),
+                                    ),
                                   );
                                 }
-                                final commande = _rows[index];
+                                final rowIndex =
+                                    _error != null ? index - 1 : index;
+                                if (rowIndex >= _rows.length) {
+                                  return const Padding(
+                                    padding: EdgeInsets.all(16),
+                                    child: Center(
+                                      child: CircularProgressIndicator(),
+                                    ),
+                                  );
+                                }
+                                final commande = _rows[rowIndex];
                                 return OrderListCard(
                                   commande: commande,
+                                  selected: _selected.contains(commande.id),
+                                  onSelectedChanged: _selecting
+                                      ? (v) => setState(() {
+                                            if (v) {
+                                              _selected.add(commande.id);
+                                            } else {
+                                              _selected.remove(commande.id);
+                                            }
+                                          })
+                                      : null,
                                   onView: () {
                                     Navigator.push(
                                       context,
@@ -282,12 +439,46 @@ class _PagedOrdersViewState extends State<PagedOrdersView> {
                                       ),
                                     );
                                   },
-                                  onPrint: () => showPdfPreview(commande),
+                                  onPrint: _selecting
+                                      ? null
+                                      : () => _printOne(commande),
                                 );
                               },
                             ),
                     ),
         ),
+        if (_selecting)
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 72, 12),
+              child: SizedBox(
+                width: double.infinity,
+                height: 52,
+                child: FilledButton.icon(
+                  onPressed: !_printing && _selected.isNotEmpty
+                      ? _printSelected
+                      : null,
+                  icon: _printing
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(Icons.picture_as_pdf_outlined),
+                  label: Text(
+                    _selected.isEmpty
+                        ? s.printSelected
+                        : '${s.printSelected} (${_selected.length})',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ),
+            ),
+          ),
       ],
     );
   }

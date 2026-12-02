@@ -14,6 +14,7 @@ import 'screens/onboarding/language_welcome_screen.dart';
 import 'screens/onboarding/onboarding_screen.dart';
 import 'screens/settings/change_password_screen.dart';
 import 'services/app_entry.dart';
+import 'services/fcm_bootstrap.dart';
 import 'widgets/live_notifications.dart';
 import 'services/onboarding_controller.dart';
 import 'services/session_controller.dart';
@@ -25,8 +26,11 @@ void main() async {
   await OnboardingController.instance.load();
   await SessionController.instance.hydrate();
   runApp(const MyApp());
-  unawaited(SessionController.instance.validateInBackground());
   unawaited(Permission.notification.request());
+  // Init Firebase + local channel; /push-tokens waits until signed in.
+  unawaited(FcmBootstrap.start().then((_) {
+    return SessionController.instance.validateInBackground();
+  }));
 }
 
 class MyApp extends StatelessWidget {

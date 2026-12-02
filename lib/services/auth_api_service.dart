@@ -19,23 +19,66 @@ class AuthApiService {
   }
 
   Future<UserModel> getCurrentUser() async {
-    final data = await _api.get('/auth/me');
-    var user = UserModel.fromJson(data);
-    final storedId = user.id.isNotEmpty
-        ? user.id
-        : await _api.getStoredUserId();
+    try {
+      final data = await _api.get('/auth/me');
+      var user = UserModel.fromJson(data);
+      user = await _mergeCardAndSession(user);
+      await _api.persistUserCard(user);
+      return user;
+    } on AlloException catch (e) {
+      if (e.isUnauthorized) rethrow;
+      // /auth/me may fail on payout enrichment; the user card still works.
+      final recovered = await _recoverWithoutMe();
+      if (recovered != null) return recovered;
+      rethrow;
+    }
+  }
+
+  Future<UserModel> _mergeCardAndSession(UserModel user) async {
+    var next = user;
+    final storedId = next.id.isNotEmpty ? next.id : await _api.getStoredUserId();
     if (storedId != null && storedId.isNotEmpty) {
       try {
         final card = UserModel.fromJson(await _api.get('/users/$storedId'));
-        user = user.mergedWith(card);
+        next = next.mergedWith(card);
       } catch (_) {}
     }
-    user = await OnboardingController.instance.overlay(user);
+    next = await OnboardingController.instance.overlay(next);
     final session = SessionController.instance.user;
-    if (session != null) {
-      user = user.mergedWith(session);
+    if (session != null) next = next.mergedWith(session);
+    return next;
+  }
+
+  Future<UserModel?> _recoverWithoutMe() async {
+    final storedId = await _api.getStoredUserId() ??
+        SessionController.instance.user?.id;
+    if (storedId != null && storedId.isNotEmpty) {
+      try {
+        var user = UserModel.fromJson(await _api.get('/users/$storedId', null, true));
+        user = await _mergeCardAndSession(user);
+        await _api.persistUserCard(user);
+        return user;
+      } catch (_) {}
     }
-    return user;
+
+    final cached = await _api.getStoredUserCard();
+    if (cached != null && _hasDisplayableProfile(cached)) {
+      return _mergeCardAndSession(cached);
+    }
+
+    final session = SessionController.instance.user;
+    if (session != null &&
+        session.id.isNotEmpty &&
+        _hasDisplayableProfile(session)) {
+      return OnboardingController.instance.overlay(session);
+    }
+    return null;
+  }
+
+  static bool _hasDisplayableProfile(UserModel user) {
+    return user.name.trim().isNotEmpty ||
+        user.email.trim().isNotEmpty ||
+        (user.phone?.trim().isNotEmpty ?? false);
   }
 
   /// Live API accepts POST /auth/password (PATCH returns 405).

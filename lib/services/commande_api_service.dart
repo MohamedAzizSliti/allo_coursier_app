@@ -185,6 +185,29 @@ class CommandeApiService {
     );
   }
 
+  /// Courses calendar: vehicle parcels whose delivery_date falls in [from, to).
+  Future<List<CommandeModel>> listAssignedParcelsInRange(
+    UserModel driver, {
+    required DateTime from,
+    required DateTime toExclusive,
+  }) async {
+    if (!_hasAssignedVehicle(driver)) return const [];
+    final fromIso =
+        '${from.year.toString().padLeft(4, '0')}-${from.month.toString().padLeft(2, '0')}-${from.day.toString().padLeft(2, '0')}';
+    final toIso =
+        '${toExclusive.year.toString().padLeft(4, '0')}-${toExclusive.month.toString().padLeft(2, '0')}-${toExclusive.day.toString().padLeft(2, '0')}';
+    return _pageAssigned(
+      driver,
+      (pageIndex) => listCommandesPage(
+        page: pageIndex,
+        pageSize: maxPageSize,
+        vehicleId: driver.vehicleId,
+        deliveryFrom: fromIso,
+        deliveryTo: toIso,
+      ),
+    );
+  }
+
   /// Driver home and lists: parcels on the driver's vehicle (`GET /commandes`).
   /// South Tunisia runs last 2+ days, so En route / Relivrer / En dépôt are
   /// not limited to today's delivery date. Livré / Annuler stay a 14-day window.
@@ -197,7 +220,14 @@ class CommandeApiService {
       return _pageAssignedDriver(driver, shipment);
     }
     final chunks = await Future.wait([
-      for (final status in const ['En route', 'Relivrer', 'En dépôt', 'Livré', 'Annuler'])
+      for (final status in const [
+        'En route',
+        'Relivrer',
+        'Retour',
+        'En dépôt',
+        'Livré',
+        'Annuler',
+      ])
         _pageAssignedDriver(driver, status),
     ]);
     final byId = <String, CommandeModel>{};
@@ -328,12 +358,24 @@ class CommandeApiService {
     return CommandeModel.fromJson(data);
   }
 
-  Future<CommandeModel> annuler(String id, {required String reason}) async {
-    final data = await _api.post('/commandes/$id/annuler', {'reason': reason});
+  Future<CommandeModel> annuler(String id, {String? reason}) async {
+    final body = <String, dynamic>{};
+    final motif = reason?.trim();
+    if (motif != null && motif.isNotEmpty) body['reason'] = motif;
+    final data = await _api.post('/commandes/$id/annuler', body);
     return CommandeModel.fromJson(data);
   }
 
-  /// Livreur: `{ reason }` from En route → Relivrer.
+  /// Livreur: En route → Retour (`had_retour` sticky). Motif optional.
+  Future<CommandeModel> retour(String id, {String? reason}) async {
+    final body = <String, dynamic>{};
+    final motif = reason?.trim();
+    if (motif != null && motif.isNotEmpty) body['reason'] = motif;
+    final data = await _api.post('/commandes/$id/retour', body);
+    return CommandeModel.fromJson(data);
+  }
+
+  /// Livreur: `{ reason }` from En route → Relivrer (requires prior Retour).
   /// Admin/agent: `{ deliveryDate, vehicleId? }` from Relivrer → En dépôt.
   Future<CommandeModel> relivrer(
     String id, {
@@ -342,7 +384,8 @@ class CommandeApiService {
     String? vehicleId,
   }) async {
     final body = <String, dynamic>{};
-    if (reason != null) body['reason'] = reason;
+    final motif = reason?.trim();
+    if (motif != null && motif.isNotEmpty) body['reason'] = motif;
     if (deliveryDate != null) body['deliveryDate'] = deliveryDate;
     if (vehicleId != null) body['vehicleId'] = vehicleId;
     final data = await _api.post('/commandes/$id/relivrer', body);

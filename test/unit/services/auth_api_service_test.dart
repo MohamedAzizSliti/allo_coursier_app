@@ -1,5 +1,7 @@
+import 'package:allo_coursier_app/models/user_model.dart';
 import 'package:allo_coursier_app/services/api_client.dart';
 import 'package:allo_coursier_app/services/auth_api_service.dart';
+import 'package:allo_coursier_app/services/session_controller.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -221,6 +223,109 @@ void main() {
     });
     final user = await AuthApiService(api).getCurrentUser();
     expect(user.montantDisponible, 18.75);
+  });
+
+  test('getCurrentUser falls back to session when /auth/me fails non-auth', () async {
+    SessionController.instance.rememberUser(
+      const UserModel(
+        id: '9',
+        email: 'exp@allo.tn',
+        name: 'Expéditeur',
+        role: 'business_client',
+        phone: '22123456',
+      ),
+    );
+    final api = createMockApi((options) {
+      if (options.path == '/users/9') {
+        return Response(
+          requestOptions: options,
+          statusCode: 500,
+          data: {
+            'success': false,
+            'error': {'code': 'unknown', 'message': 'card down'},
+          },
+        );
+      }
+      expect(options.path, '/auth/me');
+      return Response(
+        requestOptions: options,
+        statusCode: 500,
+        data: {
+          'success': false,
+          'error': {'code': 'unknown', 'message': 'payout down'},
+        },
+      );
+    });
+    final user = await AuthApiService(api).getCurrentUser();
+    expect(user.id, '9');
+    expect(user.phone, '22123456');
+  });
+
+  test('getCurrentUser uses /users/:id when /auth/me fails', () async {
+    final api = createMockApi((options) {
+      if (options.path == '/users/9') {
+        return Response(
+          requestOptions: options,
+          statusCode: 200,
+          data: ok({
+            'id': '9',
+            'email': 'exp@allo.tn',
+            'name': 'Boutique Zaghouan',
+            'role': 'business_client',
+            'phone': '22123456',
+          }),
+        );
+      }
+      expect(options.path, '/auth/me');
+      return Response(
+        requestOptions: options,
+        statusCode: 500,
+        data: {
+          'success': false,
+          'error': {'code': 'unknown', 'message': 'payout down'},
+        },
+      );
+    });
+    await api.persistIdentity({
+      'id': '9',
+      'role': 'business_client',
+      'name': '',
+      'email': '',
+    });
+    final user = await AuthApiService(api).getCurrentUser();
+    expect(user.name, 'Boutique Zaghouan');
+    expect(user.phone, '22123456');
+  });
+
+  test('getCurrentUser still throws unauthorized even when session exists', () async {
+    SessionController.instance.rememberUser(
+      const UserModel(
+        id: '9',
+        email: 'exp@allo.tn',
+        name: 'Expéditeur',
+        role: 'business_client',
+      ),
+    );
+    final api = createMockApi((options) {
+      expect(options.path, '/auth/me');
+      return Response(
+        requestOptions: options,
+        statusCode: 401,
+        data: {
+          'success': false,
+          'error': {
+            'code': 'invalid_credentials',
+            'message': 'Session invalide ou expirée.',
+          },
+        },
+      );
+    });
+    await expectLater(
+      AuthApiService(api).getCurrentUser(),
+      throwsA(
+        isA<AlloException>().having((e) => e.isUnauthorized, 'unauthorized', true),
+      ),
+    );
   });
 
   test('logout hits POST /auth/logout', () async {

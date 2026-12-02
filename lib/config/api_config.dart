@@ -27,4 +27,6 @@ class ApiConfig {
   static const String userRoleKey = 'user_role';
   static const String userIdKey = 'user_id';
   static const String mustChangePasswordKey = 'must_change_password';
+  /// Last known profile card (name/phone/…) for cold start when /auth/me fails.
+  static const String userCardKey = 'user_card';
 }

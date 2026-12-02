@@ -1,8 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../models/user_model.dart';
 import 'api_client.dart';
-import 'notification_api_service.dart';
+import 'fcm_bootstrap.dart';
 import 'onboarding_controller.dart';
 
 /// In-memory session that hydrates from the token store and only
@@ -48,7 +50,11 @@ class SessionController extends ChangeNotifier {
     final stored = await _api.getStoredRole();
     _role = _isKnownRole(stored) ? stored : null;
     final storedId = await _api.getStoredUserId();
-    if (storedId != null && storedId.isNotEmpty) {
+    final card = await _api.getStoredUserCard();
+    if (card != null && card.id.isNotEmpty) {
+      _user = await OnboardingController.instance.overlay(card);
+      if (_role == null && _isKnownRole(card.role)) _role = card.role;
+    } else if (storedId != null && storedId.isNotEmpty) {
       _user = await OnboardingController.instance.overlay(
         UserModel(
           id: storedId,
@@ -71,23 +77,38 @@ class SessionController extends ChangeNotifier {
 
     _validating = true;
     try {
-      final raw = await _api.get('/auth/me');
-      await _api.persistIdentity(raw);
-      final remote = await OnboardingController.instance.overlay(
-        UserModel.fromJson(raw),
-      );
-      final user = _user == null ? remote : remote.mergedWith(_user!);
-      _user = user;
-      final nextRole = user.role;
-      final incomplete = await _computeIncomplete(user);
-      if ((_isKnownRole(nextRole) && nextRole != _role) ||
-          incomplete != _profileIncomplete) {
-        _role = _isKnownRole(nextRole) ? nextRole : _role;
-        _profileIncomplete = incomplete;
+      try {
+        final raw = await _api.get('/auth/me');
+        await _api.persistIdentity(raw);
+        final remote = await OnboardingController.instance.overlay(
+          UserModel.fromJson(raw),
+        );
+        _user = _user == null ? remote : remote.mergedWith(_user!);
+      } on AlloException catch (e) {
+        if (e.isUnauthorized) rethrow;
+        final id = _user?.id ?? await _api.getStoredUserId();
+        if (id != null && id.isNotEmpty) {
+          final card = await _api.get('/users/$id', null, true);
+          await _api.persistIdentity(card);
+          final remote = await OnboardingController.instance.overlay(
+            UserModel.fromJson(card),
+          );
+          _user = _user == null ? remote : remote.mergedWith(_user!);
+        }
+      }
+      final user = _user;
+      if (user != null) {
+        final nextRole = user.role;
+        final incomplete = await _computeIncomplete(user);
+        if ((_isKnownRole(nextRole) && nextRole != _role) ||
+            incomplete != _profileIncomplete) {
+          _role = _isKnownRole(nextRole) ? nextRole : _role;
+          _profileIncomplete = incomplete;
+        }
       }
       notifyListeners();
       try {
-        await NotificationApiService().registerPushTokenIfAvailable();
+        await FcmBootstrap.registerIfPossible();
       } catch (_) {}
     } on AlloException catch (e) {
       if (e.isUnauthorized) {
@@ -108,15 +129,20 @@ class SessionController extends ChangeNotifier {
     _ready = true;
     if (user != null) {
       _user = await OnboardingController.instance.overlay(user);
+      await _api.persistUserCard(_user!);
       _profileIncomplete = await _computeIncomplete(_user!);
     } else {
       _profileIncomplete = role == 'business_client';
     }
     notifyListeners();
+    try {
+      await FcmBootstrap.registerIfPossible();
+    } catch (_) {}
   }
 
   void rememberUser(UserModel user) {
     _user = _user == null ? user : user.mergedWith(_user!);
+    unawaited(_api.persistUserCard(_user!));
     notifyListeners();
   }
 

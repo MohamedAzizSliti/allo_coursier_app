@@ -13,6 +13,7 @@ class DriverHomeView extends StatelessWidget {
     required this.delivered,
     required this.cancelled,
     required this.redeliver,
+    required this.retour,
     required this.earnings,
     required this.onOpenStatus,
     required this.onScan,
@@ -25,6 +26,7 @@ class DriverHomeView extends StatelessWidget {
   final int delivered;
   final int cancelled;
   final int redeliver;
+  final int retour;
   final double earnings;
   final ValueChanged<String> onOpenStatus;
   final VoidCallback onScan;
@@ -110,6 +112,16 @@ class DriverHomeView extends StatelessWidget {
           children: [
             Expanded(
               child: _StatusCard(
+                label: s.retourStatus,
+                count: retour,
+                color: AppColors.retour,
+                icon: Icons.warehouse_outlined,
+                onTap: () => onOpenStatus('Retour'),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _StatusCard(
                 label: s.redeliver,
                 count: redeliver,
                 color: AppColors.warning,
@@ -117,17 +129,15 @@ class DriverHomeView extends StatelessWidget {
                 onTap: () => onOpenStatus('Relivrer'),
               ),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _StatusCard(
-                label: s.cancelled,
-                count: cancelled,
-                color: AppColors.error,
-                icon: Icons.cancel_outlined,
-                onTap: () => onOpenStatus('Annuler'),
-              ),
-            ),
           ],
+        ),
+        const SizedBox(height: 12),
+        _StatusCard(
+          label: s.cancelled,
+          count: cancelled,
+          color: AppColors.error,
+          icon: Icons.cancel_outlined,
+          onTap: () => onOpenStatus('Annuler'),
         ),
         const SizedBox(height: 16),
         Container(
@@ -215,45 +225,50 @@ class _DriverHero extends StatelessWidget {
             Text(
               dateLabel.toUpperCase(),
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.55),
+                color: Colors.white.withValues(alpha: 0.72),
                 fontSize: 11,
                 letterSpacing: 0.8,
+                fontWeight: FontWeight.w600,
               ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
             Text(
               greeting,
               style: const TextStyle(
                 color: Colors.white,
                 fontSize: 24,
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w800,
               ),
             ),
             const SizedBox(height: 4),
             Text(
               role,
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.7),
+                color: Colors.white.withValues(alpha: 0.78),
                 fontWeight: FontWeight.w600,
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 18),
             Text(
               '$total',
               style: const TextStyle(
                 color: Colors.white,
                 fontSize: 40,
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w800,
                 height: 1,
               ),
             ),
+            const SizedBox(height: 4),
             Text(
               s.parcelsTotal,
-              style: TextStyle(color: Colors.white.withValues(alpha: 0.7)),
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.78),
+                fontWeight: FontWeight.w500,
+              ),
             ),
             const SizedBox(height: 16),
-            Divider(color: Colors.white.withValues(alpha: 0.12)),
-            const SizedBox(height: 12),
+            Divider(color: Colors.white.withValues(alpha: 0.16)),
+            const SizedBox(height: 10),
             Row(
               children: [
                 _metric(s.inRoute, '$inRoute', onTap: onOpenInRoute),
@@ -279,17 +294,18 @@ class _DriverHero extends StatelessWidget {
               Text(
                 label,
                 style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.6),
+                  color: Colors.white.withValues(alpha: 0.72),
                   fontSize: 12,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 6),
               Text(
                 value,
                 style: const TextStyle(
                   color: Colors.white,
                   fontSize: 22,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w800,
                 ),
               ),
             ],

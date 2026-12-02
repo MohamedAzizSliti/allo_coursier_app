@@ -4,6 +4,8 @@ import 'package:intl/intl.dart';
 import '../../domain/colis_payout.dart';
 import '../../l10n/l10n.dart';
 import '../../models/commande_model.dart';
+import '../../models/user_model.dart';
+import '../../services/api_client.dart';
 import '../../services/auth_api_service.dart';
 import '../../services/commande_api_service.dart';
 import '../../services/payment_api_service.dart';
@@ -11,6 +13,8 @@ import '../../services/session_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/error_banner.dart';
+import '../../widgets/paged_scroll.dart';
+import 'ledger_transactions_screen.dart';
 import 'order_details_screen.dart';
 
 /// Expéditeur money: net payout sums + list of paid / unpaid parcels.
@@ -56,14 +60,14 @@ class _TransactionsPageState extends State<TransactionsPage> {
   void _onScroll() {
     if (_loadingMore || _loading) return;
     if (_rows.length >= _total) return;
-    if (_scroll.position.pixels > _scroll.position.maxScrollExtent - 240) {
+    if (shouldLoadMoreOnScroll(_scroll)) {
       _fetch();
     }
   }
 
   Future<void> _reload() async {
     await _loadSums();
-    if (!mounted) return;
+    if (!mounted || !SessionController.instance.isSignedIn) return;
     // Prefer the tab that actually has colis so the list is never empty by default.
     final preferred = _unpaidCount > 0
         ? 'Livré'
@@ -90,20 +94,28 @@ class _TransactionsPageState extends State<TransactionsPage> {
         _paidCount = sums.paidCount;
         _sumsLoading = false;
       });
-    } catch (_) {
+    } on AlloException catch (e) {
+      if (e.isUnauthorized) {
+        await SessionController.instance.signedOut();
+        return;
+      }
       // Endpoint may not be deployed yet — fall back to /auth/me + count-only pages.
+      await _loadSumsFallback();
+    } catch (_) {
       await _loadSumsFallback();
     }
   }
 
   Future<void> _loadSumsFallback() async {
     try {
-      final meFuture = AuthApiService().getCurrentUser();
-      final unpaidFuture = _service.listCommandesPage(pageSize: 1, shipment: 'Livré');
-      final paidFuture = _service.listCommandesPage(pageSize: 1, shipment: 'Payé');
-      final me = await meFuture;
-      final unpaidPage = await unpaidFuture;
-      final paidPage = await paidFuture;
+      final bundled = await Future.wait<Object>([
+        AuthApiService().getCurrentUser(),
+        _service.listCommandesPage(pageSize: 1, shipment: 'Livré'),
+        _service.listCommandesPage(pageSize: 1, shipment: 'Payé'),
+      ]);
+      final me = bundled[0] as UserModel;
+      final unpaidPage = bundled[1] as CommandePage;
+      final paidPage = bundled[2] as CommandePage;
       if (!mounted) return;
       SessionController.instance.rememberUser(me);
       setState(() {
@@ -113,6 +125,12 @@ class _TransactionsPageState extends State<TransactionsPage> {
         _paidCount = paidPage.total;
         _sumsLoading = false;
       });
+    } on AlloException catch (e) {
+      if (e.isUnauthorized) {
+        await SessionController.instance.signedOut();
+        return;
+      }
+      if (mounted) setState(() => _sumsLoading = false);
     } catch (_) {
       if (mounted) setState(() => _sumsLoading = false);
     }
@@ -146,6 +164,17 @@ class _TransactionsPageState extends State<TransactionsPage> {
         _loading = false;
         _loadingMore = false;
         _error = null;
+      });
+    } on AlloException catch (e) {
+      if (e.isUnauthorized) {
+        await SessionController.instance.signedOut();
+        return;
+      }
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _loadingMore = false;
+        _error = context.s.cannotLoadTransactions;
       });
     } catch (_) {
       if (!mounted) return;
@@ -206,6 +235,24 @@ class _TransactionsPageState extends State<TransactionsPage> {
                 ),
               ),
             ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const LedgerTransactionsScreen(),
+                  ),
+                );
+              },
+              icon: const Icon(Icons.receipt_long_outlined, size: 18),
+              label: Text(s.openLedger),
+            ),
           ),
         ),
         Expanded(child: _body(s, money)),
@@ -287,9 +334,13 @@ class _TransactionsPageState extends State<TransactionsPage> {
               subtitle: Text(
                 [
                   if (order.clientNom.isNotEmpty) order.clientNom,
-                  if (order.produitNom.isNotEmpty) order.produitNom,
+                  '${s.netLine} ${money.format(orderNetCredit(order))}',
+                  if (order.montantPaye > 0)
+                    '${s.alreadyPaidLine} ${money.format(order.montantPaye)}',
+                  if (!paid)
+                    '${s.netRemainingLine} ${money.format(order.remainingPayout)}',
                 ].join(' · '),
-                maxLines: 2,
+                maxLines: 3,
                 overflow: TextOverflow.ellipsis,
               ),
               trailing: Column(
@@ -306,7 +357,7 @@ class _TransactionsPageState extends State<TransactionsPage> {
                     ),
                   ),
                   Text(
-                    paid ? s.paid : s.netRemainingLine,
+                    paid ? s.paid : s.unpaid,
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,

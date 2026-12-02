@@ -300,7 +300,9 @@ class AlloApi {
           res = await request();
         }
       }
-      if (res.statusCode == 401) {
+      // Auth failures are often 403 + "Session invalide…" (not only HTTP 401).
+      if (_isExpiredStatus(res.statusCode, res.data)) {
+        clearGetCache();
         throw unauthorizedFromBody(res.data);
       }
       return res;
@@ -348,6 +350,27 @@ class AlloApi {
       await _store.write(ApiConfig.userIdKey, parsed.id);
     }
     await persistMustChangePassword(parsed.mustChangePassword);
+    await persistUserCard(parsed);
+  }
+
+  Future<void> persistUserCard(UserModel user) async {
+    if (user.id.trim().isEmpty) return;
+    try {
+      await _store.write(ApiConfig.userCardKey, jsonEncode(user.toLocalCard()));
+    } catch (_) {}
+  }
+
+  Future<UserModel?> getStoredUserCard() async {
+    try {
+      final raw = await _store.read(ApiConfig.userCardKey);
+      if (raw == null || raw.isEmpty) return null;
+      final map = jsonDecode(raw);
+      if (map is! Map) return null;
+      final user = UserModel.fromJson(Map<String, dynamic>.from(map));
+      return user.id.trim().isEmpty ? null : user;
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<void> persistMustChangePassword(bool value) async {
@@ -373,13 +396,20 @@ class AlloApi {
     await _store.delete(ApiConfig.userRoleKey);
     await _store.delete(ApiConfig.userIdKey);
     await _store.delete(ApiConfig.mustChangePasswordKey);
+    await _store.delete(ApiConfig.userCardKey);
     _dio.options.headers.remove('Authorization');
     clearGetCache();
   }
 
-  Future<Map<String, dynamic>> get(String path, [Map<String, dynamic>? query]) async {
-    final cached = _readCache(path, query);
-    if (cached is Map<String, dynamic>) return cached;
+  Future<Map<String, dynamic>> get(
+    String path, [
+    Map<String, dynamic>? query,
+    bool fresh = false,
+  ]) async {
+    if (!fresh) {
+      final cached = _readCache(path, query);
+      if (cached is Map<String, dynamic>) return cached;
+    }
     final res = await _send('GET', path, query: query);
     final data = unwrapEnvelope(res.data);
     _writeCache(path, query, data);

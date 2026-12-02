@@ -21,6 +21,7 @@ enum ScanIntent {
   confirmColis,
   claim,
   outcome,
+  retourDepot,
   detailsOnly,
 }
 
@@ -41,6 +42,10 @@ class ParcelTransitionService {
 
     if (isOffice && status == ParcelStatus.enCours) {
       return ScanIntent.confirmColis;
+    }
+    if (isOffice &&
+        (status == ParcelStatus.annuler || status == ParcelStatus.retour)) {
+      return ScanIntent.retourDepot;
     }
     if (isDriver &&
         (status == ParcelStatus.enDepot || status == ParcelStatus.relivrer)) {
@@ -73,7 +78,7 @@ class ParcelTransitionService {
   }
 
   bool canReturnToDepot(ParcelStatus status, OfficeRole role) {
-    return status == ParcelStatus.annuler &&
+    return (status == ParcelStatus.annuler || status == ParcelStatus.retour) &&
         (role == OfficeRole.admin || role == OfficeRole.agent);
   }
 
@@ -105,15 +110,20 @@ class ParcelTransitionService {
 
   bool canCreateUsers(OfficeRole role) => role == OfficeRole.admin;
 
+  /// Livreur may choose Relivrer only after a prior Retour (`had_retour`).
+  bool canLivreurRelivrer({required bool hadRetour}) => hadRetour;
+
   static const _allowed = {
     ParcelStatus.enCours: {ParcelStatus.enDepot},
     ParcelStatus.enDepot: {ParcelStatus.enRoute},
     ParcelStatus.relivrer: {ParcelStatus.enRoute, ParcelStatus.enDepot},
     ParcelStatus.enRoute: {
       ParcelStatus.livrer,
+      ParcelStatus.retour,
       ParcelStatus.annuler,
       ParcelStatus.relivrer,
     },
+    ParcelStatus.retour: {ParcelStatus.enDepot},
     ParcelStatus.annuler: {ParcelStatus.enDepot},
     ParcelStatus.livrer: <ParcelStatus>{},
   };

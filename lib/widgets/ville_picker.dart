@@ -67,7 +67,18 @@ class _VillePickerState extends State<VillePicker> {
   @override
   void initState() {
     super.initState();
-    _categoryId = widget.value?.categoryId;
+    final seed = widget.value;
+    if (seed != null) {
+      _categoryId = seed.categoryId;
+      if (seed.villeId.isNotEmpty) {
+        _picked = VillePlace(
+          id: seed.villeId,
+          name: seed.ville,
+          categoryId: seed.categoryId,
+        );
+        _searchController.text = seed.ville;
+      }
+    }
     _loadCatalog();
   }
 
@@ -78,20 +89,49 @@ class _VillePickerState extends State<VillePicker> {
     // "clear gouvernorat" — except after a full reset of the same category
     // (e.g. form submit). Changing gouvernorat calls onChanged(null) while
     // _categoryId is already the new id; wiping it left the progress bar stuck.
-    if (widget.value != null && widget.value!.categoryId != _categoryId) {
-      _categoryId = widget.value!.categoryId;
-    }
-    if (widget.value == null && oldWidget.value != null) {
+    final next = widget.value;
+    final prev = oldWidget.value;
+    if (next == null && prev != null) {
       setState(() {
         _picked = null;
         _searchController.clear();
-        if (_categoryId == oldWidget.value!.categoryId) {
+        if (_categoryId == prev.categoryId) {
           _categoryId = null;
           _villes = [];
           _villeTotal = 0;
           _loadingVilles = false;
         }
       });
+      return;
+    }
+    if (next != null &&
+        (next.categoryId != prev?.categoryId ||
+            next.villeId != prev?.villeId ||
+            next.categoryId != _categoryId ||
+            next.villeId != _picked?.id)) {
+      _applyExternalValue(next);
+    }
+  }
+
+  void _applyExternalValue(PickedVille place) {
+    setState(() {
+      _categoryId = place.categoryId.isEmpty ? null : place.categoryId;
+      if (place.villeId.isEmpty) {
+        _picked = null;
+        if (_searchController.text.trim().isEmpty && place.ville.isNotEmpty) {
+          _searchController.text = place.ville;
+        }
+      } else {
+        _picked = VillePlace(
+          id: place.villeId,
+          name: place.ville,
+          categoryId: place.categoryId,
+        );
+        _searchController.text = place.ville;
+      }
+    });
+    if (!_loadingGov && _categoryId != null && _categoryId!.isNotEmpty) {
+      unawaited(_loadVilles());
     }
   }
 
@@ -119,7 +159,10 @@ class _VillePickerState extends State<VillePicker> {
         _secteurs = secteurs;
         _loadingGov = false;
       });
-      if (_categoryId != null && _categoryId!.isNotEmpty) {
+      final seed = widget.value;
+      if (seed != null && seed.categoryId.isNotEmpty) {
+        _applyExternalValue(seed);
+      } else if (_categoryId != null && _categoryId!.isNotEmpty) {
         await _loadVilles();
       }
     } catch (e) {
@@ -274,8 +317,9 @@ class _VillePickerState extends State<VillePicker> {
               DropdownMenuItem(value: g.id, child: Text(g.label)),
           ],
           onChanged: _onCategoryChanged,
-          validator: (_) =>
-              widget.value == null ? (widget.errorText ?? s.requiredField) : null,
+          validator: (_) => _categoryId == null || _categoryId!.isEmpty
+              ? (widget.errorText ?? s.requiredField)
+              : null,
         ),
         const SizedBox(height: 12),
         TextField(
@@ -291,7 +335,9 @@ class _VillePickerState extends State<VillePicker> {
         DropdownButtonFormField<String>(
           key: ValueKey('ville-${widget.value?.villeId}-$_loadingVilles'),
           isExpanded: true,
-          initialValue: widget.value?.villeId,
+          initialValue: (widget.value?.villeId.isNotEmpty ?? false)
+              ? widget.value!.villeId
+              : (_picked?.id),
           hint: Text(
             _categoryId == null || _categoryId!.isEmpty
                 ? s.chooseGovernorateFirst
@@ -310,7 +356,9 @@ class _VillePickerState extends State<VillePicker> {
               ? null
               : _onVilleChanged,
           validator: (_) =>
-              widget.value == null ? (widget.errorText ?? s.villeRequired) : null,
+              widget.value == null || widget.value!.villeId.isEmpty
+                  ? (widget.errorText ?? s.villeRequired)
+                  : null,
         ),
         if (_loadingVilles) ...[
           const SizedBox(height: 8),

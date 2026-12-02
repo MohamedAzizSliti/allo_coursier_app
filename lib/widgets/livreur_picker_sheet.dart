@@ -60,11 +60,7 @@ class LivreurPickerSheet extends StatelessWidget {
                 child: const Icon(Icons.delivery_dining, color: AppColors.espresso),
               ),
               title: Text(driver.name),
-              subtitle: Text(
-                driver.phone?.trim().isNotEmpty == true
-                    ? driver.phone!
-                    : (driver.email.isNotEmpty ? driver.email : s.noDriver),
-              ),
+              subtitle: Text(_driverSubtitle(driver, s)),
               trailing: driver.id == selectedId
                   ? const Icon(Icons.check, color: AppColors.success)
                   : null,
@@ -73,5 +69,19 @@ class LivreurPickerSheet extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  /// Web now keeps livreurs in `app_livreur` even without a vehicle.
+  static String _driverSubtitle(UserModel driver, AppStrings s) {
+    final contact = driver.phone?.trim().isNotEmpty == true
+        ? driver.phone!.trim()
+        : (driver.email.isNotEmpty ? driver.email : '');
+    final noVehicle = driver.vehicleId == null || driver.vehicleId!.trim().isEmpty;
+    if (noVehicle && contact.isNotEmpty) {
+      return '$contact · ${s.noVehicleAssigned}';
+    }
+    if (noVehicle) return s.noVehicleAssigned;
+    if (contact.isNotEmpty) return contact;
+    return s.noDriver;
   }
 }

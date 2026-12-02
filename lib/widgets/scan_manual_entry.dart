@@ -43,33 +43,51 @@ class _ScanManualEntryState extends State<ScanManualEntry> {
         Text(
           s.enterOrderNumber,
           style: const TextStyle(
-            color: AppColors.textDark,
-            fontWeight: FontWeight.w600,
+            color: AppColors.espresso,
+            fontWeight: FontWeight.w800,
+            fontSize: 15,
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 10),
         Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Expanded(
-              child: TextField(
-                controller: _controller,
-                enabled: widget.enabled,
-                keyboardType: TextInputType.number,
-                textInputAction: TextInputAction.search,
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[0-9HTht]')),
-                ],
-                decoration: InputDecoration(
-                  hintText: s.orderNumberHint,
-                  prefixIcon: const Icon(Icons.keyboard_alt_outlined),
+              child: SizedBox(
+                height: 52,
+                child: TextField(
+                  controller: _controller,
+                  enabled: widget.enabled,
+                  keyboardType: TextInputType.number,
+                  textInputAction: TextInputAction.search,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(RegExp(r'[0-9HTht]')),
+                  ],
+                  decoration: InputDecoration(
+                    hintText: s.orderNumberHint,
+                    prefixIcon: const Icon(Icons.keyboard_alt_outlined),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 14,
+                    ),
+                  ),
+                  onSubmitted: (_) => _submit(),
                 ),
-                onSubmitted: (_) => _submit(),
               ),
             ),
-            const SizedBox(width: 8),
-            FilledButton(
-              onPressed: widget.enabled ? _submit : null,
-              child: Text(s.validate),
+            const SizedBox(width: 10),
+            SizedBox(
+              height: 52,
+              child: FilledButton(
+                onPressed: widget.enabled ? _submit : null,
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                ),
+                child: Text(
+                  s.validate,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
             ),
           ],
         ),

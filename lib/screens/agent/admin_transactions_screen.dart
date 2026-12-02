@@ -10,6 +10,7 @@ import '../../services/payment_api_service.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/error_banner.dart';
+import '../../widgets/paged_scroll.dart';
 import 'commande_details_screen.dart';
 
 /// Admin ledger: delivered unpaid vs paid parcels (web `/admin-portal/transactions`).
@@ -68,7 +69,7 @@ class _AdminTransactionsScreenState extends State<AdminTransactionsScreen> {
   void _onScroll() {
     if (_loadingMore || _loading) return;
     if (_rows.length >= _total) return;
-    if (_scroll.position.pixels > _scroll.position.maxScrollExtent - 240) {
+    if (shouldLoadMoreOnScroll(_scroll)) {
       _fetch();
     }
   }
@@ -213,8 +214,9 @@ class _AdminTransactionsScreenState extends State<AdminTransactionsScreen> {
   @override
   Widget build(BuildContext context) {
     final s = context.s;
-    final money = NumberFormat.currency(symbol: 'DT ', decimalDigits: 2);
+    final money = NumberFormat.currency(symbol: '', decimalDigits: 2);
     return Scaffold(
+      backgroundColor: AppColors.beige,
       appBar: AppBar(title: Text(s.transactions)),
       body: Column(
         children: [
@@ -222,7 +224,11 @@ class _AdminTransactionsScreenState extends State<AdminTransactionsScreen> {
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
             child: Text(
               s.adminTransactionsHint,
-              style: TextStyle(color: Colors.grey.shade700, fontSize: 13),
+              style: const TextStyle(
+                color: AppColors.textMedium,
+                fontSize: 13,
+                height: 1.35,
+              ),
             ),
           ),
           Padding(
@@ -256,15 +262,20 @@ class _AdminTransactionsScreenState extends State<AdminTransactionsScreen> {
                     label: _isUnpaidTab ? s.remainingAmountLabel : s.paidAmountLabel,
                     value: _sumsLoading
                         ? '…'
-                        : money.format(_isUnpaidTab ? _netSum : _amount),
+                        : s.amountTnd(
+                            (_isUnpaidTab ? _netSum : _amount)
+                                .toStringAsFixed(2),
+                          ),
                   ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: _SumCard(
                     label: s.deliveryFees,
-                    value: _sumsLoading ? '…' : money.format(_fees),
-                    valueColor: AppColors.error,
+                    value: _sumsLoading
+                        ? '…'
+                        : s.amountTnd(_fees.toStringAsFixed(2)),
+                    valueColor: AppColors.warning,
                   ),
                 ),
               ],
@@ -304,9 +315,9 @@ class _AdminTransactionsScreenState extends State<AdminTransactionsScreen> {
                   if (_selected.isNotEmpty)
                     Text(
                       s.selectedForPayment(_selected.length),
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        color: Colors.grey.shade800,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.brand,
                       ),
                     ),
                 ],
@@ -327,15 +338,13 @@ class _AdminTransactionsScreenState extends State<AdminTransactionsScreen> {
                       ),
                       decoration: InputDecoration(
                         labelText: s.payoutAmountHint,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        isDense: true,
+                        prefixIcon: const Icon(Icons.payments_outlined),
                       ),
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 10),
                     SizedBox(
                       width: double.infinity,
+                      height: 52,
                       child: FilledButton.icon(
                         onPressed: !_confirming && _selected.isNotEmpty
                             ? _confirmSelected
@@ -354,6 +363,7 @@ class _AdminTransactionsScreenState extends State<AdminTransactionsScreen> {
                           _selected.isEmpty
                               ? s.transferToPaid
                               : '${s.transferToPaid} (${_selected.length})',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
                       ),
                     ),
@@ -543,21 +553,24 @@ class _SumCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.black12),
-      ),
+      decoration: WebSurfaces.card(radius: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: TextStyle(color: Colors.grey.shade700, fontSize: 13)),
-          const SizedBox(height: 4),
+          Text(
+            label,
+            style: const TextStyle(
+              color: AppColors.textMedium,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 6),
           Text(
             value,
             style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.w700,
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
               color: valueColor ?? AppColors.espresso,
             ),
           ),

@@ -1,3 +1,4 @@
+import 'package:flutter/painting.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 /// Status-bar notifications for Allo Coursier.
@@ -10,18 +11,25 @@ class PushNotificationService {
 
   static const channelId = 'allo_coursier_channel';
 
+  /// White silhouette for the status-bar / collapsed icon (Android requirement).
+  static const smallIcon = '@drawable/ic_stat_notify';
+
+  /// Full-color app logo shown as the large icon in the notification shade.
+  static const largeIcon = 'ic_notification_logo';
+
   final FlutterLocalNotificationsPlugin _localNotifications;
   bool _ready = false;
 
   Future<void> initialize() async {
     if (_ready) return;
-    const androidSettings = AndroidInitializationSettings('@drawable/ic_stat_notify');
+    const androidSettings = AndroidInitializationSettings(smallIcon);
     const iosSettings = DarwinInitializationSettings();
     await _localNotifications.initialize(
       const InitializationSettings(android: androidSettings, iOS: iosSettings),
     );
     final android = _localNotifications
-        .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+        .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>();
     await android?.createNotificationChannel(
       const AndroidNotificationChannel(
         channelId,
@@ -36,7 +44,7 @@ class PushNotificationService {
     _ready = true;
   }
 
-  /// Shows a notification in the phone's status bar.
+  /// Shows a notification in the phone's status bar with the Allo Coursier logo.
   Future<void> showLocalNotification({
     required String title,
     required String body,
@@ -55,7 +63,9 @@ class PushNotificationService {
           channelDescription: 'Colis, paiements et livraisons',
           importance: Importance.max,
           priority: Priority.high,
-          icon: '@drawable/ic_stat_notify',
+          icon: smallIcon,
+          largeIcon: DrawableResourceAndroidBitmap(largeIcon),
+          color: Color(0xFF6D4C41),
           category: AndroidNotificationCategory.message,
           visibility: NotificationVisibility.public,
           playSound: true,

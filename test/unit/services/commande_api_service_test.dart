@@ -90,6 +90,7 @@ void main() {
     await svc.claim('1');
     await svc.deliver('1');
     await svc.annuler('1', reason: 'absent');
+    await svc.retour('1', reason: 'absent');
     await svc.relivrer('1', reason: 'retry');
     expect(lastBody!['reason'], 'retry');
     await svc.relivrer('1', deliveryDate: '2026-10-09', vehicleId: '33');
@@ -100,6 +101,7 @@ void main() {
       'POST /commandes/1/claim',
       'POST /commandes/1/deliver',
       'POST /commandes/1/annuler',
+      'POST /commandes/1/retour',
       'POST /commandes/1/relivrer',
       'POST /commandes/1/relivrer',
       'POST /commandes/1/pay',

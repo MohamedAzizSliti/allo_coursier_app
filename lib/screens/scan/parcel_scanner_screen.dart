@@ -31,6 +31,7 @@ class _ParcelScannerScreenState extends State<ParcelScannerScreen> {
   final ParcelTransitionService _transitions = const ParcelTransitionService();
 
   QRViewController? _controller;
+  StreamSubscription<Barcode>? _scanSub;
   bool _busy = false;
   String? _lastCode;
 
@@ -42,13 +43,16 @@ class _ParcelScannerScreenState extends State<ParcelScannerScreen> {
 
   @override
   void dispose() {
-    _controller?.dispose();
+    unawaited(_scanSub?.cancel());
+    _scanSub = null;
+    _controller = null;
     super.dispose();
   }
 
   void _onQRViewCreated(QRViewController controller) {
     _controller = controller;
-    controller.scannedDataStream.listen((scanData) {
+    unawaited(_scanSub?.cancel());
+    _scanSub = controller.scannedDataStream.listen((scanData) {
       unawaited(_lookupCode(scanData.code));
     });
   }
@@ -195,6 +199,27 @@ class _ParcelScannerScreenState extends State<ParcelScannerScreen> {
       return;
     }
 
+    if (intent == ScanIntent.retourDepot) {
+      final go = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => ScanConfirmDialog(
+          displayId: commande.displayId,
+          status: commande.status,
+          message: context.s.confirmReturnDepot,
+          confirmLabel: context.s.returnDepot,
+        ),
+      );
+      if (go == true && mounted) {
+        await _run(
+          () => _commandeService.patchCommande(commande.id, {
+            'status': 'En dépôt',
+          }),
+          context.s.returnedToDepot,
+        );
+      }
+      return;
+    }
+
     await _showOutcomeDialog(commande);
   }
 
@@ -203,22 +228,30 @@ class _ParcelScannerScreenState extends State<ParcelScannerScreen> {
       context,
       displayId: commande.displayId,
       status: commande.status,
+      hadRetour: commande.hadRetour,
     );
     if (outcome == null || !mounted) return;
+    final motif =
+        outcome.reason.trim().isEmpty ? null : outcome.reason.trim();
     switch (outcome.action) {
       case 'Livrer':
         await _run(
           () => _commandeService.deliver(commande.id),
           context.s.parcelDelivered,
         );
+      case 'Retour':
+        await _run(
+          () => _commandeService.retour(commande.id, reason: motif),
+          context.s.parcelReturned,
+        );
       case 'Relivrer':
         await _run(
-          () => _commandeService.relivrer(commande.id, reason: outcome.reason),
+          () => _commandeService.relivrer(commande.id, reason: motif),
           context.s.parcelToRedeliver,
         );
       case 'Annuler':
         await _run(
-          () => _commandeService.annuler(commande.id, reason: outcome.reason),
+          () => _commandeService.annuler(commande.id, reason: motif),
           context.s.parcelCancelled,
         );
     }
@@ -261,14 +294,20 @@ class _ParcelScannerScreenState extends State<ParcelScannerScreen> {
                 IgnorePointer(
                   child: Center(
                     child: Container(
-                      width: 240,
-                      height: 240,
+                      width: 260,
+                      height: 260,
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(28),
                         border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.85),
-                          width: 3,
+                          color: Colors.white.withValues(alpha: 0.9),
+                          width: 2.5,
                         ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.35),
+                            blurRadius: 24,
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -278,12 +317,23 @@ class _ParcelScannerScreenState extends State<ParcelScannerScreen> {
           ),
           Material(
             color: AppColors.cream,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+            elevation: 8,
+            shadowColor: Colors.black26,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
             child: Padding(
-              padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + bottomInset),
+              padding: EdgeInsets.fromLTRB(20, 14, 20, 18 + bottomInset),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  Container(
+                    width: 40,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 14),
+                    decoration: BoxDecoration(
+                      color: AppColors.border,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
                   if (_busy)
                     const Padding(
                       padding: EdgeInsets.only(bottom: 12),
@@ -294,11 +344,12 @@ class _ParcelScannerScreenState extends State<ParcelScannerScreen> {
                     )
                   else
                     Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.only(bottom: 12),
                       child: Text(
                         _lastCode == null
                             ? context.s.scanHint
                             : context.s.codeLabel(_lastCode!),
+                        textAlign: TextAlign.center,
                         style: const TextStyle(
                           color: AppColors.textMedium,
                           fontSize: 14,

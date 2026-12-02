@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../l10n/l10n.dart';
+import '../../models/parcel_status.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/status_chip.dart';
 
@@ -11,21 +12,25 @@ class ScanOutcome {
   final String reason;
 }
 
-/// Modern delivery-result sheet after a driver scans an En route colis.
+/// Delivery-result sheet after a driver scans an En route colis.
+/// Relivrer appears only when [hadRetour] is true (web parity).
 class ScanOutcomeSheet extends StatefulWidget {
   const ScanOutcomeSheet({
     super.key,
     required this.displayId,
     this.status,
+    this.hadRetour = false,
   });
 
   final String displayId;
   final String? status;
+  final bool hadRetour;
 
   static Future<ScanOutcome?> show(
     BuildContext context, {
     required String displayId,
     String? status,
+    bool hadRetour = false,
   }) {
     return showModalBottomSheet<ScanOutcome>(
       context: context,
@@ -34,6 +39,7 @@ class ScanOutcomeSheet extends StatefulWidget {
       builder: (_) => ScanOutcomeSheet(
         displayId: displayId,
         status: status,
+        hadRetour: hadRetour,
       ),
     );
   }
@@ -53,21 +59,64 @@ class _ScanOutcomeSheetState extends State<ScanOutcomeSheet> {
     super.dispose();
   }
 
-  bool get _needsReason =>
-      _selected == 'Relivrer' || _selected == 'Annuler';
+  List<String> get _actions =>
+      livreurOutcomeActions(hadRetour: widget.hadRetour);
+
+  bool get _showsMotif =>
+      _selected != null && livreurOutcomeShowsMotif(_selected!);
 
   void _confirm() {
     final action = _selected;
     if (action == null) return;
-    final reason = _reason.text.trim();
-    if (_needsReason && reason.isEmpty) {
-      setState(() => _error = context.s.enterReason);
-      return;
-    }
     Navigator.pop(
       context,
-      ScanOutcome(action: action, reason: reason),
+      ScanOutcome(action: action, reason: _reason.text.trim()),
     );
+  }
+
+  IconData _iconFor(String action) {
+    switch (action) {
+      case 'Livrer':
+        return Icons.check_circle_outline;
+      case 'Retour':
+        return Icons.warehouse_outlined;
+      case 'Relivrer':
+        return Icons.replay_outlined;
+      case 'Annuler':
+        return Icons.cancel_outlined;
+      default:
+        return Icons.circle_outlined;
+    }
+  }
+
+  Color _colorFor(String action) {
+    switch (action) {
+      case 'Livrer':
+        return AppColors.success;
+      case 'Retour':
+        return AppColors.retour;
+      case 'Relivrer':
+        return AppColors.warning;
+      case 'Annuler':
+        return AppColors.error;
+      default:
+        return AppColors.textMedium;
+    }
+  }
+
+  String _labelFor(AppStrings s, String action) {
+    switch (action) {
+      case 'Livrer':
+        return s.delivered;
+      case 'Retour':
+        return s.retourStatus;
+      case 'Relivrer':
+        return s.redeliver;
+      case 'Annuler':
+        return s.cancelled;
+      default:
+        return action;
+    }
   }
 
   @override
@@ -124,40 +173,21 @@ class _ScanOutcomeSheetState extends State<ScanOutcomeSheet> {
                   ),
                 ),
                 const SizedBox(height: 18),
-                _OutcomeTile(
-                  label: s.delivered,
-                  icon: Icons.check_circle_outline,
-                  color: AppColors.success,
-                  selected: _selected == 'Livrer',
-                  onTap: () => setState(() {
-                    _selected = 'Livrer';
-                    _error = null;
-                  }),
-                ),
-                const SizedBox(height: 10),
-                _OutcomeTile(
-                  label: s.redeliver,
-                  icon: Icons.replay_outlined,
-                  color: AppColors.warning,
-                  selected: _selected == 'Relivrer',
-                  onTap: () => setState(() {
-                    _selected = 'Relivrer';
-                    _error = null;
-                  }),
-                ),
-                const SizedBox(height: 10),
-                _OutcomeTile(
-                  label: s.cancelled,
-                  icon: Icons.cancel_outlined,
-                  color: AppColors.error,
-                  selected: _selected == 'Annuler',
-                  onTap: () => setState(() {
-                    _selected = 'Annuler';
-                    _error = null;
-                  }),
-                ),
-                if (_needsReason) ...[
-                  const SizedBox(height: 16),
+                for (final action in _actions) ...[
+                  _OutcomeTile(
+                    label: _labelFor(s, action),
+                    icon: _iconFor(action),
+                    color: _colorFor(action),
+                    selected: _selected == action,
+                    onTap: () => setState(() {
+                      _selected = action;
+                      _error = null;
+                    }),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+                if (_showsMotif) ...[
+                  const SizedBox(height: 6),
                   TextField(
                     controller: _reason,
                     maxLines: 2,
@@ -165,18 +195,8 @@ class _ScanOutcomeSheetState extends State<ScanOutcomeSheet> {
                       if (_error != null) setState(() => _error = null);
                     },
                     decoration: InputDecoration(
-                      labelText: s.reasonRequired,
+                      labelText: s.reasonOptional,
                       errorText: _error,
-                    ),
-                  ),
-                ] else if (_error != null) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    _error!,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: AppColors.error,
-                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ],

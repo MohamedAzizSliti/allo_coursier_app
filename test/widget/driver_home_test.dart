@@ -23,6 +23,7 @@ void main() {
               delivered: 6,
               cancelled: 1,
               redeliver: 1,
+              retour: 2,
               earnings: 245.5,
               onOpenStatus: (status) => opened = status,
               onScan: () => scanned = true,

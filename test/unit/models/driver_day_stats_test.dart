@@ -71,13 +71,15 @@ void main() {
       CommandeModel(id: '3', status: 'Livré', produitPrixTotal: 5),
       CommandeModel(id: '4', status: 'Annuler'),
       CommandeModel(id: '5', status: 'Relivrer'),
+      CommandeModel(id: '6', status: 'Retour'),
     ];
     final stats = DriverDayStats.fromRows(rows);
-    expect(stats.total, 5);
+    expect(stats.total, 6);
     expect(stats.inRoute, 1);
     expect(stats.delivered, 2);
     expect(stats.cancelled, 1);
     expect(stats.redeliver, 1);
+    expect(stats.retour, 1);
     expect(stats.earnings, 15);
   });
 }

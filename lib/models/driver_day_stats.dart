@@ -21,6 +21,7 @@ class DriverDayStats {
     required this.delivered,
     required this.cancelled,
     required this.redeliver,
+    required this.retour,
     required this.earnings,
   });
 
@@ -29,6 +30,7 @@ class DriverDayStats {
   final int delivered;
   final int cancelled;
   final int redeliver;
+  final int retour;
   final double earnings;
 
   int get total => rows.length;
@@ -38,6 +40,7 @@ class DriverDayStats {
     var delivered = 0;
     var cancelled = 0;
     var redeliver = 0;
+    var retour = 0;
     var earnings = 0.0;
     for (final row in rows) {
       switch (parseParcelStatus(row.status)) {
@@ -50,6 +53,8 @@ class DriverDayStats {
           cancelled++;
         case ParcelStatus.relivrer:
           redeliver++;
+        case ParcelStatus.retour:
+          retour++;
         default:
           break;
       }
@@ -60,6 +65,7 @@ class DriverDayStats {
       delivered: delivered,
       cancelled: cancelled,
       redeliver: redeliver,
+      retour: retour,
       earnings: earnings,
     );
   }

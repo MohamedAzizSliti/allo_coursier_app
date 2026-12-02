@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../l10n/l10n.dart';
@@ -5,11 +7,12 @@ import '../../models/user_model.dart';
 import '../../services/auth_api_service.dart';
 import '../../services/auth_service.dart';
 import '../../services/onboarding_controller.dart';
+import '../../services/places_api_service.dart';
 import '../../services/session_controller.dart';
 import '../../services/api_client.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/password_update_fields.dart';
-import '../business_client/add_order_screen.dart';
+import '../../widgets/ville_picker.dart';
 
 class CompleteProfileScreen extends StatefulWidget {
   const CompleteProfileScreen({super.key});
@@ -22,7 +25,6 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
   final _formKey = GlobalKey<FormState>();
   final _phone = TextEditingController();
   final _address = TextEditingController();
-  final _city = TextEditingController();
   final _company = TextEditingController();
   final _cin = TextEditingController();
   final _currentPassword = TextEditingController();
@@ -30,7 +32,7 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
   final _confirmPassword = TextEditingController();
 
   UserModel? _user;
-  String? _gouvernorat;
+  PickedVille? _pickedPlace;
   bool _loading = true;
   bool _saving = false;
   bool _obscureCurrent = true;
@@ -48,7 +50,6 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
   void dispose() {
     _phone.dispose();
     _address.dispose();
-    _city.dispose();
     _company.dispose();
     _cin.dispose();
     _currentPassword.dispose();
@@ -57,41 +58,131 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
     super.dispose();
   }
 
+  void _applyUser(UserModel user) {
+    if (!mounted) return;
+    _phone.text = user.phone ?? '';
+    _address.text = user.address ?? '';
+    _company.text = user.company ?? '';
+    _cin.text = user.cin ?? '';
+    setState(() {
+      _user = user;
+      _loading = false;
+      _error = null;
+    });
+    unawaited(_resolvePlace(user.gouvernorat, user.city));
+  }
+
+  Future<void> _resolvePlace(String? gouvernorat, String? city) async {
+    final gov = gouvernorat?.trim() ?? '';
+    final ville = city?.trim() ?? '';
+    if (gov.isEmpty && ville.isEmpty) return;
+    if (_pickedPlace != null &&
+        _pickedPlace!.gouvernorat.trim().toLowerCase() == gov.toLowerCase() &&
+        (ville.isEmpty ||
+            _pickedPlace!.ville.trim().toLowerCase() == ville.toLowerCase())) {
+      return;
+    }
+    try {
+      final api = PlacesApiService();
+      final all = await api.listGouvernorats();
+      final active = all.where((g) => g.active).toList();
+      GouvernoratPlace? cat;
+      if (gov.isNotEmpty) {
+        final needle = gov.toLowerCase();
+        cat = active.where((g) => g.label.trim().toLowerCase() == needle).firstOrNull ??
+            active
+                .where((g) {
+                  final label = g.label.trim().toLowerCase();
+                  return label.contains(needle) || needle.contains(label);
+                })
+                .firstOrNull;
+      }
+      if (cat == null) return;
+
+      VillePlace? match;
+      if (ville.isNotEmpty) {
+        final page = await api.listVilles(
+          categoryId: cat.id,
+          search: ville,
+          pageSize: 50,
+        );
+        final needle = ville.toLowerCase();
+        match = page.rows
+                .where((v) => v.name.trim().toLowerCase() == needle)
+                .firstOrNull ??
+            page.rows
+                .where((v) => v.name.trim().toLowerCase().contains(needle))
+                .firstOrNull;
+      }
+      if (!mounted) return;
+      setState(() {
+        _pickedPlace = PickedVille(
+          categoryId: cat!.id,
+          villeId: match?.id ?? '',
+          gouvernorat: cat.label,
+          ville: match?.name ?? ville,
+          tarif: cat.tarif,
+          weekdays: List<int>.from(cat.weekdays),
+        );
+      });
+    } catch (_) {}
+  }
+
   Future<void> _load() async {
+    final cached = SessionController.instance.user;
+    if (cached != null && cached.id.isNotEmpty) {
+      try {
+        _applyUser(await OnboardingController.instance.overlay(cached));
+      } catch (_) {}
+    }
     try {
       final user = await OnboardingController.instance.overlay(
         await AuthApiService().getCurrentUser(),
       );
       if (!mounted) return;
-      _phone.text = user.phone ?? '';
-      _address.text = user.address ?? '';
-      _city.text = user.city ?? '';
-      _company.text = user.company ?? '';
-      _cin.text = user.cin ?? '';
-      final allowed = kTunisianGovernorates.map((g) => g.apiValue).toSet();
-      setState(() {
-        _user = user;
-        _gouvernorat =
-            allowed.contains(user.gouvernorat) ? user.gouvernorat : null;
-        _loading = false;
-      });
-    } catch (_) {
+      _applyUser(user);
+    } catch (e) {
       if (!mounted) return;
+      if (e is AlloException && e.isUnauthorized) {
+        await SessionController.instance.signedOut();
+        return;
+      }
+      if (_user != null) return;
       setState(() {
         _loading = false;
-        _error = context.s.cannotLoadProfile;
+        _error = e is AlloException ? e.message : context.s.cannotLoadProfile;
       });
     }
   }
 
   Future<void> _save() async {
     if (!_formKey.currentState!.validate() || _user == null) return;
+    final place = _pickedPlace;
+    if (place == null || place.villeId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.s.villeRequired)),
+      );
+      return;
+    }
+    final phoneBody = UserModel(
+      id: _user!.id,
+      email: _user!.email,
+      name: _user!.name,
+      role: _user!.role,
+      phone: _phone.text.trim(),
+    ).toProfileBody();
+    if (!phoneBody.containsKey('phone')) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.s.phoneInvalid)),
+      );
+      return;
+    }
     setState(() => _saving = true);
     final filled = _user!.copyWith(
-      phone: _phone.text.trim(),
+      phone: phoneBody['phone'] as String,
       address: _address.text.trim(),
-      city: _city.text.trim(),
-      gouvernorat: _gouvernorat,
+      city: place.ville,
+      gouvernorat: place.gouvernorat,
       company: _company.text.trim(),
       cin: _cin.text.trim(),
     );
@@ -99,9 +190,20 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
       await OnboardingController.instance.saveOverlay(filled);
       SessionController.instance.rememberProfile(filled);
       try {
-        await UserApiService().updateProfile(filled);
+        final saved = await UserApiService().updateProfile(filled);
+        SessionController.instance.rememberProfile(saved);
+      } on AlloException catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.message)),
+        );
+        return;
       } catch (_) {
-        // Overlay already saved; phone/address persist when PATCH is reachable.
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.s.profileSavedLocally)),
+        );
+        return;
       }
       final current = _currentPassword.text.trim();
       final next = _newPassword.text.trim();
@@ -147,7 +249,6 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(context.s.profileSavedLocally)),
       );
-      await SessionController.instance.markProfileComplete();
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -157,79 +258,131 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
   Widget build(BuildContext context) {
     final s = context.s;
     return Scaffold(
+      backgroundColor: AppColors.bgLight,
       appBar: AppBar(title: Text(s.completeProfileTitle)),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
-              ? Center(child: Text(_error!))
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(_error!, textAlign: TextAlign.center),
+                        const SizedBox(height: 16),
+                        FilledButton(
+                          onPressed: () {
+                            setState(() {
+                              _loading = true;
+                              _error = null;
+                            });
+                            _load();
+                          },
+                          child: Text(s.retry),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
               : Form(
                   key: _formKey,
                   child: ListView(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
                     children: [
                       Text(
                         s.completeProfileSubtitle,
                         style: const TextStyle(color: AppColors.textMedium),
                       ),
-                      const SizedBox(height: 8),
                       if (_user != null) ...[
-                        Text(_user!.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
-                        Text(_user!.email, style: const TextStyle(color: AppColors.textMedium)),
+                        const SizedBox(height: 8),
+                        Text(
+                          _user!.name,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 18,
+                          ),
+                        ),
+                        if (_user!.email.trim().isNotEmpty)
+                          Text(
+                            _user!.email,
+                            style: const TextStyle(color: AppColors.textMedium),
+                          ),
                       ],
-                      const SizedBox(height: 16),
-                      _field(_phone, s.phone, Icons.phone_outlined, requiredField: true, phone: true),
-                      _field(_address, s.address, Icons.home_outlined, requiredField: true),
-                      _field(_city, s.city, Icons.location_city_outlined, requiredField: true),
-                      DropdownButtonFormField<String>(
-                        key: ValueKey(_gouvernorat),
-                        isExpanded: true,
-                        initialValue: _gouvernorat,
-                        decoration: InputDecoration(
-                          labelText: s.governorate,
-                          prefixIcon: const Icon(Icons.map_outlined),
+                      const SizedBox(height: 12),
+                      _sectionCard(
+                        title: s.personalInfo,
+                        child: Column(
+                          children: [
+                            _field(
+                              _phone,
+                              s.phone,
+                              Icons.phone_outlined,
+                              requiredField: true,
+                              phone: true,
+                            ),
+                            _field(
+                              _address,
+                              s.address,
+                              Icons.home_outlined,
+                              requiredField: true,
+                            ),
+                            VillePicker(
+                              value: _pickedPlace,
+                              onChanged: (place) =>
+                                  setState(() => _pickedPlace = place),
+                            ),
+                          ],
                         ),
-                        items: kTunisianGovernorates
-                            .map(
-                              (gov) => DropdownMenuItem(
-                                value: gov.apiValue,
-                                child: Text(gov.label(s.ar)),
+                      ),
+                      const SizedBox(height: 12),
+                      _sectionCard(
+                        title: s.company,
+                        child: Column(
+                          children: [
+                            _field(
+                              _company,
+                              s.company,
+                              Icons.storefront_outlined,
+                            ),
+                            _field(
+                              _cin,
+                              s.cin,
+                              Icons.badge_outlined,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      _sectionCard(
+                        title: s.changePassword,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              s.changePasswordHint,
+                              style: const TextStyle(color: AppColors.textMedium),
+                            ),
+                            const SizedBox(height: 12),
+                            PasswordUpdateFields(
+                              currentController: _currentPassword,
+                              newController: _newPassword,
+                              confirmController: _confirmPassword,
+                              obscureCurrent: _obscureCurrent,
+                              obscureNew: _obscureNew,
+                              obscureConfirm: _obscureConfirm,
+                              onToggleCurrent: () => setState(
+                                () => _obscureCurrent = !_obscureCurrent,
                               ),
-                            )
-                            .toList(),
-                        onChanged: (value) => setState(() => _gouvernorat = value),
-                        validator: (value) => value == null ? s.requiredField : null,
-                      ),
-                      const SizedBox(height: 12),
-                      _field(_company, s.company, Icons.storefront_outlined),
-                      _field(_cin, s.cin, Icons.badge_outlined),
-                      const SizedBox(height: 8),
-                      Text(
-                        s.changePassword,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 16,
+                              onToggleNew: () =>
+                                  setState(() => _obscureNew = !_obscureNew),
+                              onToggleConfirm: () => setState(
+                                () => _obscureConfirm = !_obscureConfirm,
+                              ),
+                              optional: true,
+                            ),
+                          ],
                         ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        s.changePasswordHint,
-                        style: const TextStyle(color: AppColors.textMedium),
-                      ),
-                      const SizedBox(height: 12),
-                      PasswordUpdateFields(
-                        currentController: _currentPassword,
-                        newController: _newPassword,
-                        confirmController: _confirmPassword,
-                        obscureCurrent: _obscureCurrent,
-                        obscureNew: _obscureNew,
-                        obscureConfirm: _obscureConfirm,
-                        onToggleCurrent: () =>
-                            setState(() => _obscureCurrent = !_obscureCurrent),
-                        onToggleNew: () =>
-                            setState(() => _obscureNew = !_obscureNew),
-                        onToggleConfirm: () =>
-                            setState(() => _obscureConfirm = !_obscureConfirm),
-                        optional: true,
                       ),
                       const SizedBox(height: 16),
                       SizedBox(
@@ -254,6 +407,30 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
     );
   }
 
+  /// Same card chrome as [AddOrderScreen].
+  Widget _sectionCard({required String title, required Widget child}) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: AppColors.brand,
+              ),
+            ),
+            const SizedBox(height: 12),
+            child,
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _field(
     TextEditingController controller,
     String label,
@@ -269,7 +446,9 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
         decoration: InputDecoration(labelText: label, prefixIcon: Icon(icon)),
         validator: (value) {
           if (!requiredField) return null;
-          return value == null || value.trim().isEmpty ? context.s.requiredField : null;
+          return value == null || value.trim().isEmpty
+              ? context.s.requiredField
+              : null;
         },
       ),
     );

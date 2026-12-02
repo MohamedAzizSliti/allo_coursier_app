@@ -19,10 +19,10 @@ class FilterChipBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 44,
+      height: 48,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsetsDirectional.symmetric(horizontal: 12),
+        padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 12, 4),
         itemCount: values.length,
         separatorBuilder: (_, __) => const SizedBox(width: 8),
         itemBuilder: (context, index) {
@@ -33,12 +33,20 @@ class FilterChipBar extends StatelessWidget {
             selected: active,
             showCheckmark: false,
             selectedColor: AppColors.brand,
+            backgroundColor: Colors.white,
             labelStyle: TextStyle(
-              color: active ? Colors.white : AppColors.textDark,
-              fontWeight: FontWeight.w600,
+              color: active ? Colors.white : AppColors.espresso,
+              fontWeight: FontWeight.w700,
+              fontSize: 13,
             ),
-            backgroundColor: AppColors.cream,
-            side: const BorderSide(color: AppColors.border),
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+            side: BorderSide(
+              color: active ? AppColors.brand : AppColors.border,
+              width: active ? 0 : 1,
+            ),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(999),
+            ),
             onSelected: (_) => onSelected(value),
           );
         },

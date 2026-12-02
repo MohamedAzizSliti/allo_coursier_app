@@ -129,7 +129,7 @@ class SettingsView extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _UserCard(user: user, onTap: onOpenProfile),
-        const SizedBox(height: 20),
+        const SizedBox(height: 22),
         _Group(
           title: s.account,
           children: [
@@ -146,12 +146,12 @@ class SettingsView extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 18),
         _Group(
           title: s.preferences,
           children: const [_LanguageTile()],
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 18),
         _Group(
           title: s.support,
           children: [
@@ -169,14 +169,15 @@ class SettingsView extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 24),
         SizedBox(
           height: 52,
           child: OutlinedButton.icon(
             onPressed: onLogout,
             style: OutlinedButton.styleFrom(
               foregroundColor: AppColors.error,
-              side: const BorderSide(color: AppColors.error),
+              backgroundColor: Colors.white,
+              side: const BorderSide(color: AppColors.error, width: 1.4),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
               ),
@@ -188,11 +189,15 @@ class SettingsView extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 18),
         Text(
-          s.appVersion('1.0.0'),
+          s.appVersion('1.0.4'),
           textAlign: TextAlign.center,
-          style: const TextStyle(color: AppColors.textLight, fontSize: 12),
+          style: const TextStyle(
+            color: AppColors.textMedium,
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
+          ),
         ),
       ],
     );

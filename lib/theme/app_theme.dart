@@ -29,14 +29,15 @@ class AppColors {
   static const Color info = Color(0xFF8E24AA);
   static const Color depot = Color(0xFF1E88E5);
   static const Color relivrer = Color(0xFFFF5252);
+  static const Color retour = Color(0xFF00897B);
 
   static const Color bgLight = beige;
   static const Color bgWhite = Color(0xFFFFFFFF);
   static const Color surface = cream;
 
   static const Color textDark = espresso;
-  static const Color textMedium = Color(0xFF6D5F57);
-  static const Color textLight = Color(0xFFB0A398);
+  static const Color textMedium = Color(0xFF5C534C);
+  static const Color textLight = Color(0xFF9A8F86);
 
   static const LinearGradient gradientPrimary = LinearGradient(
     colors: [brand, brandDark],
@@ -52,16 +53,16 @@ class AppColors {
 }
 
 class WebSurfaces {
-  static BoxDecoration card({double radius = 12}) {
+  static BoxDecoration card({double radius = 16}) {
     return BoxDecoration(
       color: Colors.white,
       borderRadius: BorderRadius.circular(radius),
-      border: Border.all(color: Colors.black.withValues(alpha: 0.05)),
+      border: Border.all(color: AppColors.border.withValues(alpha: 0.7)),
       boxShadow: [
         BoxShadow(
-          color: Colors.black.withValues(alpha: 0.06),
-          blurRadius: 10,
-          offset: const Offset(0, 2),
+          color: AppColors.espresso.withValues(alpha: 0.06),
+          blurRadius: 14,
+          offset: const Offset(0, 4),
         ),
       ],
     );
@@ -113,11 +114,11 @@ class AppTheme {
         elevation: 0,
         color: AppColors.bgWhite,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(color: Colors.black.withValues(alpha: 0.05)),
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: AppColors.border.withValues(alpha: 0.7)),
         ),
         margin: const EdgeInsets.symmetric(vertical: 6),
-        shadowColor: Colors.black.withValues(alpha: 0.06),
+        shadowColor: AppColors.espresso.withValues(alpha: 0.06),
       ),
 
       // Input decoration theme
@@ -147,15 +148,15 @@ class AppTheme {
         hintStyle: const TextStyle(color: AppColors.textLight),
       ),
 
-      // Button themes
+      // Button themes — brand brown for readable white-on-primary CTAs
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.tan,
+          backgroundColor: AppColors.brand,
           foregroundColor: Colors.white,
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          elevation: 4,
-          shadowColor: AppColors.primary.withValues(alpha: 0.3),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          elevation: 2,
+          shadowColor: AppColors.espresso.withValues(alpha: 0.25),
         ),
       ),
 
@@ -166,10 +167,12 @@ class AppTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: AppColors.tan,
+          backgroundColor: AppColors.brand,
           foregroundColor: Colors.white,
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          disabledBackgroundColor: AppColors.field,
+          disabledForegroundColor: AppColors.textMedium,
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         ),
       ),
       floatingActionButtonTheme: const FloatingActionButtonThemeData(
@@ -275,6 +278,9 @@ class AppTheme {
       case 'relivrer':
       case 're_delivery':
         return AppColors.relivrer;
+      case 'retour':
+      case 'return':
+        return AppColors.retour;
       case 'annulé':
       case 'annuler':
       case 'annule':

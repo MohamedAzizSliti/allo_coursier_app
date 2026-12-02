@@ -111,6 +111,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   'En dépôt': data.enDepot,
                   'En route': data.enRoute,
                   'Relivrer': data.relivrer,
+                  'Retour': data.retour,
                   'Livré': data.livre,
                   'Payé': data.paye,
                   'Annuler': data.annuler,
@@ -196,6 +197,7 @@ class AdminDashboardView extends StatelessWidget {
     'En dépôt',
     'En route',
     'Relivrer',
+    'Retour',
     'Livré',
     'Payé',
     'Annuler',
@@ -206,6 +208,7 @@ class AdminDashboardView extends StatelessWidget {
     'En dépôt': AppColors.depot,
     'En route': AppColors.info,
     'Relivrer': AppColors.relivrer,
+    'Retour': AppColors.retour,
     'Livré': AppColors.success,
     'Payé': AppColors.mocha,
     'Annuler': AppColors.error,
@@ -333,7 +336,7 @@ class _Hero extends StatelessWidget {
           Text(
             dateLabel.toUpperCase(),
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.6),
+              color: Colors.white.withValues(alpha: 0.72),
               fontSize: 11,
               letterSpacing: 0.6,
             ),
@@ -373,7 +376,11 @@ class _Hero extends StatelessWidget {
         children: [
           Text(
             label,
-            style: TextStyle(color: Colors.white.withValues(alpha: 0.6), fontSize: 12),
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.75),
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
           ),
           const SizedBox(height: 4),
           Text(
@@ -478,14 +485,32 @@ class _TransactionsCard extends StatelessWidget {
                         color: AppColors.espresso,
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    Text(summary, style: const TextStyle(color: AppColors.textMedium)),
+                    const SizedBox(height: 6),
+                    Text(
+                      summary,
+                      style: const TextStyle(
+                        color: AppColors.textMedium,
+                        height: 1.35,
+                      ),
+                    ),
                   ],
                 ),
               ),
-              Text(
-                s.view,
-                style: const TextStyle(color: AppColors.brand, fontWeight: FontWeight.w700),
+              const SizedBox(width: 12),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: AppColors.brand.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  s.view,
+                  style: const TextStyle(
+                    color: AppColors.brand,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
               ),
             ],
           ),

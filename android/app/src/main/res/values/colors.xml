@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#F5F5DC</color>
+    <!-- Brand brown tint for the status-bar notification icon. -->
+    <color name="notification_color">#6D4C41</color>
 </resources>

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../services/notification_api_service.dart';
@@ -26,8 +28,7 @@ class _LiveNotificationHostState extends State<LiveNotificationHost>
     WidgetsBinding.instance.addObserver(this);
     NotificationInbox.instance.onArrived = _show;
     SessionController.instance.addListener(_sync);
-    _push.initialize();
-    _sync();
+    unawaited(_push.initialize().then((_) => _sync()));
   }
 
   @override

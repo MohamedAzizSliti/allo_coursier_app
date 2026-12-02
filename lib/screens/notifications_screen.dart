@@ -5,6 +5,7 @@ import '../l10n/l10n.dart';
 import '../services/notification_api_service.dart';
 import '../services/notification_inbox.dart';
 import '../services/session_controller.dart';
+import '../theme/app_theme.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/error_banner.dart';
 import 'agent/commande_details_screen.dart';
@@ -174,90 +175,100 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       );
     }
     return RefreshIndicator(
+      color: AppColors.brand,
       onRefresh: _live ? NotificationInbox.instance.refresh : _fetchNotifications,
       child: ListView.builder(
-                padding: const EdgeInsets.all(10),
-                itemCount: _notifications.length,
-                itemBuilder: (context, index) {
-                  final notif = _notifications[index];
+        padding: const EdgeInsets.all(12),
+        itemCount: _notifications.length,
+        itemBuilder: (context, index) {
+          final notif = _notifications[index];
 
-                  return Dismissible(
-                    key: Key(notif.id),
-                    direction: DismissDirection.endToStart,
-                    background: Container(
-                      color: Colors.red,
-                      alignment: Alignment.centerRight,
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      child: const Icon(
-                        Icons.delete,
-                        color: Colors.white,
-                        size: 30,
+          return Dismissible(
+            key: Key(notif.id),
+            direction: DismissDirection.endToStart,
+            background: Container(
+              decoration: BoxDecoration(
+                color: AppColors.error,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              alignment: Alignment.centerRight,
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: const Icon(
+                Icons.delete_outline,
+                color: Colors.white,
+                size: 28,
+              ),
+            ),
+            onDismissed: (_) => _deleteNotification(notif.id, index),
+            child: Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              decoration: WebSurfaces.card(radius: 16).copyWith(
+                color: notif.isRead
+                    ? Colors.white
+                    : AppColors.brand.withValues(alpha: 0.05),
+              ),
+              child: ListTile(
+                contentPadding: const EdgeInsets.symmetric(
+                  vertical: 8,
+                  horizontal: 14,
+                ),
+                leading: CircleAvatar(
+                  backgroundColor: notif.isRead
+                      ? AppColors.field
+                      : AppColors.brand,
+                  child: Icon(
+                    Icons.notifications_outlined,
+                    color: notif.isRead
+                        ? AppColors.textMedium
+                        : Colors.white,
+                  ),
+                ),
+                title: Text(
+                  notif.title,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 15,
+                    color: notif.isRead
+                        ? AppColors.textMedium
+                        : AppColors.espresso,
+                  ),
+                ),
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SizedBox(height: 4),
+                    Text(
+                      notif.body,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        color: AppColors.textMedium,
                       ),
                     ),
-                    onDismissed: (_) => _deleteNotification(notif.id, index),
-                    child: Card(
-                      elevation: 4,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      margin: const EdgeInsets.only(bottom: 10),
-                      child: ListTile(
-                        contentPadding: const EdgeInsets.symmetric(
-                          vertical: 10,
-                          horizontal: 16,
-                        ),
-                        leading: CircleAvatar(
-                          backgroundColor: notif.isRead
-                              ? Colors.grey
-                              : Colors.brown,
-                          child: const Icon(
-                            Icons.notifications,
-                            color: Colors.white,
-                          ),
-                        ),
-                        title: Text(
-                          notif.title,
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 16,
-                            color: notif.isRead ? Colors.grey : Colors.black,
-                          ),
-                        ),
-                        subtitle: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const SizedBox(height: 5),
-                            Text(
-                              notif.body,
-                              style: TextStyle(
-                                fontSize: 14,
-                                color: Colors.grey[700],
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              DateFormat(
-                                'dd MMM yyyy, HH:mm',
-                              ).format(notif.sentAt),
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: Colors.grey,
-                              ),
-                            ),
-                          ],
-                        ),
-                        trailing: notif.isRead
-                            ? const Icon(Icons.check_circle, color: Colors.grey)
-                            : const Icon(
-                                Icons.circle,
-                                color: Colors.brown,
-                                size: 12,
-                              ),
-                        onTap: () => _open(notif, index),
+                    const SizedBox(height: 6),
+                    Text(
+                      DateFormat('dd MMM yyyy, HH:mm').format(notif.sentAt),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textLight,
                       ),
                     ),
-                  );
-                },
+                  ],
+                ),
+                trailing: notif.isRead
+                    ? const Icon(
+                        Icons.check_circle_outline,
+                        color: AppColors.textLight,
+                      )
+                    : const Icon(
+                        Icons.circle,
+                        color: AppColors.brand,
+                        size: 10,
+                      ),
+                onTap: () => _open(notif, index),
+              ),
+            ),
+          );
+        },
       ),
     );
   }

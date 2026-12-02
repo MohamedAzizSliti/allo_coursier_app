@@ -251,12 +251,36 @@ class AppStrings {
   String get myOrders => _t('طلباتي', 'Mes Commandes');
   String get addOrder => _t('إضافة طلب', 'Ajouter une Commande');
   String get myTransactions => _t('معاملاتي', 'Mes Transactions');
+  String get transactionDetail =>
+      _t('تفاصيل المعاملة', 'Détail de la transaction');
+  String get transactionNotFound =>
+      _t('المعاملة غير موجودة', 'Transaction introuvable');
+  String get relatedColis =>
+      _t('طرود هذه المعاملة', 'Colis de cette transaction');
+  String relatedColisCount(int count) =>
+      _t('$count طرد', '$count colis');
+  String get noRelatedColis =>
+      _t('لا طرود مرتبطة', 'Aucun colis lié');
+  String get txAmountLabel => _t('المبلغ:', 'Montant:');
+  String get txTypeLabel => _t('النوع:', 'Type:');
+  String get txDateLabel => _t('التاريخ:', 'Date:');
+  String get txDeposit => _t('دفع طرود', 'Paiement colis');
+  String get txPenalty => _t('غرامة إلغاء', 'Pénalité d\'annulation');
+  String get txWithdraw => _t('مبلغ مُسلَّم', 'Argent remis');
+  String get txAdjustment => _t('تعديل', 'Ajustement');
+  String get openLedger =>
+      _t('عرض سجل المعاملات', 'Voir le journal des transactions');
   String colisCount(int n) => _t('$n طرد', '$n colis');
 
   String get driverDashboard =>
       _t('لوحة تحكم الموصّل', 'Tableau de Bord Livreur');
+  String get homeTab => _t('الرئيسية', 'Accueil');
+  String get coursesTab => _t('الرحلات', 'Courses');
+  String get scannerTab => _t('الماسح', 'Scanner');
   String get circuit => _t('المسار', 'Circuit');
   String get parcels => _t('الطرود', 'Colis');
+  String get previousMonth => _t('الشهر السابق', 'Mois précédent');
+  String get nextMonth => _t('الشهر التالي', 'Mois suivant');
 
   String get userStats => _t('إحصائيات المستخدمين', 'Statistiques des Utilisateurs');
   String get resourceTracking => _t('متابعة الموارد', 'Suivi des Ressources');
@@ -271,6 +295,7 @@ class AppStrings {
   String get paid => _t('مدفوع', 'Payé');
   String get unpaid => _t('غير مدفوع', 'Non payé');
   String get redeliver => _t('إعادة التسليم', 'Relivrer');
+  String get retourStatus => _t('إرجاع', 'Retour');
   String get cancelled => _t('ملغى', 'Annulé');
   String weekDeliveries(int n) =>
       _t('تسليمات هذا الأسبوع : $n', 'Livraisons cette semaine : $n');
@@ -305,6 +330,29 @@ class AppStrings {
   String get orderDetails => _t('تفاصيل الطلب', 'Détails de la Commande');
   String get view => _t('عرض', 'Voir');
   String get print => _t('طباعة', 'Imprimer');
+  String get selectOrders => _t('تحديد', 'Sélectionner');
+  String get printSelected => _t('طباعة المحدد', 'Imprimer la sélection');
+  String selectedForPrint(int n) =>
+      _t('$n محدّد للطباعة', '$n sélectionné(s) à imprimer');
+  String get cannotPrintOrders =>
+      _t('تعذر إنشاء ملف PDF.', 'Impossible de générer le PDF.');
+  String get editOrder => _t('تعديل الطلب', 'Modifier la commande');
+  String get saveChanges => _t('حفظ التعديلات', 'Enregistrer les modifications');
+  String get cancelOrder => _t('إلغاء الطلب', 'Annuler la commande');
+  String get cancelOrderConfirmTitle =>
+      _t('إلغاء هذا الطلب؟', 'Annuler cette commande ?');
+  String get cancelOrderConfirmBody => _t(
+        'سيُلغى الطلب ولن يمكن تعديله بعد ذلك.',
+        'La commande sera annulée et ne pourra plus être modifiée.',
+      );
+  String get cancelOrderConfirm => _t('تأكيد الإلغاء', 'Confirmer l’annulation');
+  String get orderUpdated => _t('تم تحديث الطلب', 'Commande mise à jour');
+  String get orderCancelledSuccess =>
+      _t('تم إلغاء الطلب', 'Commande annulée');
+  String get phoneInvalid =>
+      _t('رقم الهاتف غير صالح', 'Numéro de téléphone invalide');
+  String get alreadyPaidLine => _t('مدفوع مسبقاً', 'Déjà payé');
+  String get netLine => _t('الصافي', 'Net');
   String get orderNotFound => _t('الطلب غير موجود', 'Commande introuvable');
   String get cannotLoadOrder =>
       _t('تعذر تحميل الطلب.', 'Impossible de charger la commande.');
@@ -363,7 +411,14 @@ class AppStrings {
   String get chooseOutcome =>
       _t('اختر نتيجة التوصيل', 'Choisissez le résultat de livraison');
   String get reasonRequired => _t('السبب (مطلوب)', 'Motif (obligatoire)');
+  String get reasonOptional => _t('السبب (اختياري)', 'Motif (optionnel)');
   String get enterReason => _t('يرجى إدخال السبب.', 'Veuillez entrer un motif.');
+  String get parcelReturned =>
+      _t('الطرد في الإرجاع للمستودع', 'Colis en retour au dépôt');
+  String get confirmReturnDepot => _t(
+        'إرجاع هذا الطرد إلى المستودع؟',
+        'Renvoyer ce colis au dépôt ?',
+      );
   String get parcelInRoute => _t('الطرد في الطريق', 'Colis en route');
   String get parcelDelivered => _t('تم تسليم الطرد', 'Colis livré');
   String get parcelToRedeliver => _t('الطرد لإعادة التسليم', 'Colis à relivrer');
@@ -643,6 +698,20 @@ class AppStrings {
       _t('لا توجد معاملات', 'Aucune transaction trouvée');
   String get cannotLoadTransactions =>
       _t('تعذر تحميل المعاملات.', 'Impossible de charger les transactions.');
+  String get activity => _t('النشاط', 'Activité');
+  String get activityHint => _t(
+        'إنشاء الطرود من المرسِلين، تعديلات الموظفين وتحديثات الموصّلين.',
+        'Création de colis par les expéditeurs, modifications du personnel et mises à jour des livreurs.',
+      );
+  String get noActivity =>
+      _t('لا نشاط لهذا التصفية.', 'Aucune activité pour ce filtre.');
+  String get cannotLoadActivity =>
+      _t('تعذر تحميل النشاط.', "Impossible de charger l'activité.");
+  String get filterAll => _t('الكل', 'Tous');
+  String activityPageRange(int from, int to, int total) => _t(
+        '$from–$to من $total',
+        '$from–$to sur $total',
+      );
   String get feesByGov =>
       _t('رسوم التوصيل حسب الولاية', 'Frais de livraison par gouvernorat');
   String get notAuthenticated =>
@@ -770,6 +839,9 @@ String statusLabel(String api, [AppStrings? strings]) {
     case 'Relivrer':
     case 'REDELIVER':
       return s.redeliver;
+    case 'Retour':
+    case 'RETURN':
+      return s.retourStatus;
     case 'Annuler':
     case 'Annulé':
     case 'REJECTED':

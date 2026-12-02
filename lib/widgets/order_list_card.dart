@@ -14,7 +14,11 @@ class OrderListCard extends StatelessWidget {
     required this.onView,
     this.onPrint,
     this.showDeliveryFee = true,
+    this.selected = false,
+    this.onSelectedChanged,
   });
+
+  static final _dateFmt = DateFormat('dd/MM/yyyy HH:mm');
 
   final CommandeModel commande;
   final VoidCallback onView;
@@ -23,19 +27,42 @@ class OrderListCard extends StatelessWidget {
   /// Expéditeur money view: prix colis only (no frais de livraison).
   final bool showDeliveryFee;
 
+  /// Multi-select for batch PDF print.
+  final bool selected;
+  final ValueChanged<bool>? onSelectedChanged;
+
   @override
   Widget build(BuildContext context) {
     final s = context.s;
     final dateStr = commande.dateTime != null
-        ? DateFormat('dd/MM/yyyy HH:mm').format(commande.dateTime!)
+        ? _dateFmt.format(commande.dateTime!)
         : s.na;
+    final selecting = onSelectedChanged != null;
+    final client = commande.clientNom.trim();
 
+    final base = WebSurfaces.card();
     return Container(
-      margin: const EdgeInsets.symmetric(vertical: 6),
-      padding: const EdgeInsets.all(16),
-      decoration: WebSurfaces.card(),
+      margin: const EdgeInsets.symmetric(vertical: 5),
+      padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
+      decoration: selected
+          ? base.copyWith(
+              color: AppColors.brand.withValues(alpha: 0.07),
+              border: Border.all(color: AppColors.brand.withValues(alpha: 0.35)),
+            )
+          : base,
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (selecting) ...[
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Checkbox(
+                value: selected,
+                visualDensity: VisualDensity.compact,
+                onChanged: (v) => onSelectedChanged!(v ?? false),
+              ),
+            ),
+          ],
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -43,15 +70,31 @@ class OrderListCard extends StatelessWidget {
                 Text(
                   s.orderTitle(commande.displayId),
                   style: const TextStyle(
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 15,
                     color: AppColors.espresso,
                   ),
                 ),
-                const SizedBox(height: 4),
-                Text(s.clientName(commande.clientNom)),
+                if (client.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    s.clientName(client),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.textMedium,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 2),
                 Text(
                   s.dateLabel(dateStr),
-                  style: const TextStyle(color: AppColors.textMedium, fontSize: 13),
+                  style: const TextStyle(
+                    color: AppColors.textMedium,
+                    fontSize: 12,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 ParcelAmountLines(
@@ -60,44 +103,49 @@ class OrderListCard extends StatelessWidget {
                   dense: true,
                   showDeliveryFee: showDeliveryFee,
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 8),
                 Wrap(
                   spacing: 6,
                   runSpacing: 4,
                   children: [
                     StatusChip(status: commande.status),
-                    Chip(
-                      label: Text(commande.paid ? s.paid : s.unpaid),
-                      visualDensity: VisualDensity.compact,
-                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      padding: EdgeInsets.zero,
-                      labelStyle: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: commande.paid
-                            ? Colors.green.shade800
-                            : Colors.orange.shade900,
-                      ),
-                      backgroundColor: commande.paid
-                          ? Colors.green.shade50
-                          : Colors.orange.shade50,
+                    StatusChip(
+                      status: commande.paid ? s.paid : s.unpaid,
+                      colorOverride: commande.paid
+                          ? AppColors.success
+                          : AppColors.warning,
                     ),
                   ],
                 ),
               ],
             ),
           ),
-          IconButton(
-            tooltip: s.view,
-            onPressed: onView,
-            icon: const Icon(Icons.visibility_outlined, color: AppColors.updateBlue),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                tooltip: s.view,
+                visualDensity: VisualDensity.compact,
+                onPressed: onView,
+                icon: const Icon(
+                  Icons.visibility_outlined,
+                  size: 22,
+                  color: AppColors.updateBlue,
+                ),
+              ),
+              if (onPrint != null)
+                IconButton(
+                  tooltip: s.print,
+                  visualDensity: VisualDensity.compact,
+                  onPressed: onPrint,
+                  icon: const Icon(
+                    Icons.print_outlined,
+                    size: 22,
+                    color: AppColors.brand,
+                  ),
+                ),
+            ],
           ),
-          if (onPrint != null)
-            IconButton(
-              tooltip: s.print,
-              onPressed: onPrint,
-              icon: const Icon(Icons.print_outlined, color: AppColors.brand),
-            ),
         ],
       ),
     );

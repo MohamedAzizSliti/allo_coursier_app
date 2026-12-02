@@ -30,6 +30,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _loadUserData();
   }
 
+  bool _isEmptyStub(UserModel? user) {
+    if (user == null) return true;
+    return user.name.trim().isEmpty &&
+        user.email.trim().isEmpty &&
+        (user.phone == null || user.phone!.trim().isEmpty);
+  }
+
   Future<void> _loadUserData() async {
     try {
       final user = await _authService.getCurrentUser();
@@ -37,12 +44,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
       SessionController.instance.rememberUser(user);
       setState(() {
         _user = user;
-        _error = null;
+        _error = _isEmptyStub(user) ? context.s.cannotLoadProfile : null;
       });
-
-    } on AlloException catch (_) {
+    } on AlloException catch (e) {
       if (!mounted) return;
-      if (_user == null) {
+      if (_isEmptyStub(_user)) {
+        setState(() => _error = e.message);
+      }
+    } catch (_) {
+      if (!mounted) return;
+      if (_isEmptyStub(_user)) {
         setState(() => _error = context.s.cannotLoadProfile);
       }
     }
@@ -78,7 +89,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
         iconTheme: const IconThemeData(color: AppColors.espresso),
       ),
-      body: _error != null && _user == null
+      body: _error != null && _isEmptyStub(_user)
           ? ErrorBanner(message: _error!, onRetry: _loadUserData)
           : _user == null
           ? const Center(child: CircularProgressIndicator())

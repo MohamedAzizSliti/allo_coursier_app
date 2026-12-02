@@ -97,6 +97,8 @@ class DashboardData {
       counts['Tous'] ?? insights['tous'] ?? commandesToday;
   int get relivrer =>
       counts['Relivrer'] ?? insights['relivrer'] ?? 0;
+  int get retour =>
+      counts['Retour'] ?? insights['retour'] ?? 0;
   int get annuler =>
       counts['Annuler'] ?? insights['annuler'] ?? 0;
   int get enCours =>
@@ -132,6 +134,7 @@ class DashboardData {
       'en_depot',
       'livre',
       'relivrer',
+      'retour',
       'annuler',
       'en_route',
       'en_cours',

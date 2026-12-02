@@ -6,7 +6,7 @@
 <uses-permission android:name="android.permission.INTERNET"/>
 
     <application
-        android:label="allo_coursier_app"
+        android:label="Allo Coursier"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:enableOnBackInvokedCallback="true"
@@ -43,6 +43,13 @@
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="allo_coursier_channel" />
+        <!-- White silhouette for the status bar; color logo is set as largeIcon in Dart / FCM image. -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_notify" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/notification_color" />
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

@@ -82,7 +82,7 @@ class NotificationApiService {
     await _api.post('/push-tokens', {'token': token, 'platform': platform});
   }
 
-  /// No-op when no token is available (the app has no FCM SDK today).
+  /// No-op when no token is available (FCM not configured / not ready yet).
   Future<void> registerPushTokenIfAvailable([String? token]) async {
     final value = token ?? PushTokenHolder.token;
     if (value == null || value.isEmpty) return;
