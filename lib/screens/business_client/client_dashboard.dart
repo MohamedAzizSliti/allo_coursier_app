@@ -23,7 +23,11 @@ class ClientDashboard extends StatefulWidget {
 
 class _ClientDashboardState extends State<ClientDashboard> {
   int _selectedIndex = 0;
-  late final Widget _home = DashboardScreen(onSeeAll: () => _onItemTapped(1));
+  late final Widget _home = DashboardScreen(
+    onSeeAll: () => _onItemTapped(1),
+    onAdd: () => _onItemTapped(2),
+    onMoney: () => _onItemTapped(3),
+  );
   static const _orders = OrdersScreen();
   static const _add = AddOrderScreen();
   static const _money = TransactionsPage();

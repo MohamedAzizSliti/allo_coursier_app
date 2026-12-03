@@ -233,8 +233,10 @@ class AppStrings {
   String get inCirculation => _t('قيد التوصيل', 'En circulation');
   String get deliveredShare => _t('مُسلَّمة', 'Livrés');
   String get paidShare => _t('مدفوعة', 'Payés');
-  String get distribution => _t('التوزيع', 'Répartition');
+  String get distribution => _t('طرودي', 'Mes colis');
   String get seeAll => _t('عرض الكل', 'Voir tout');
+  String get noActiveParcels => _t('لا توجد طرود حالياً', 'Aucun colis pour le moment');
+  String get moreInfo => _t('معلومات مفيدة', 'Infos utiles');
   String get newRules => _t('القواعد الجديدة', 'القواعد الجديدة');
   String percentOf(double value) =>
       _t('${value.toStringAsFixed(1)} ٪', '${value.toStringAsFixed(1)} %');

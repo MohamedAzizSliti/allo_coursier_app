@@ -12,9 +12,16 @@ import '../../widgets/error_banner.dart';
 import 'widget/WeeklyPlanWidget.dart';
 
 class DashboardScreen extends StatefulWidget {
-  const DashboardScreen({super.key, this.onSeeAll});
+  const DashboardScreen({
+    super.key,
+    this.onSeeAll,
+    this.onAdd,
+    this.onMoney,
+  });
 
   final VoidCallback? onSeeAll;
+  final VoidCallback? onAdd;
+  final VoidCallback? onMoney;
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
@@ -99,6 +106,40 @@ class _DashboardScreenState extends State<DashboardScreen> {
       _countStatus('En dépôt') +
       _countStatus('En route');
 
+  List<Widget> _activeStatusRows(AppStrings s, int total) {
+    final rows = <({String label, Color color, int count})>[
+      (label: s.inProgress, color: AppColors.warning, count: _countStatus('En cours')),
+      (label: s.inDepot, color: AppColors.depot, count: _countStatus('En dépôt')),
+      (label: s.inRoute, color: AppColors.info, count: _countStatus('En route')),
+      (label: s.redeliver, color: AppColors.relivrer, count: _countStatus('Relivrer')),
+      (label: s.delivered, color: AppColors.success, count: _livre),
+      (label: s.paid, color: AppColors.mocha, count: _paye),
+      (label: s.cancelled, color: AppColors.error, count: _countStatus('Annuler')),
+    ].where((r) => r.count > 0).toList();
+
+    if (rows.isEmpty) {
+      return [
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Text(
+            s.noActiveParcels,
+            style: const TextStyle(color: AppColors.textMedium),
+          ),
+        ),
+      ];
+    }
+
+    return [
+      for (final r in rows)
+        _StatusRow(
+          label: r.label,
+          color: r.color,
+          count: r.count,
+          total: total,
+        ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = context.s;
@@ -128,12 +169,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   greeting: s.helloName(name),
                   total: total,
                   circulation: _circulation,
+                  delivered: _livre + _paye,
                   deliveredPct: s.percentOf(_pct(_livre + _paye, total)),
+                  paid: _paye,
                   paidPct: s.percentOf(_pct(_paye, total)),
                 );
               },
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
+            _QuickActionsRow(
+              onAdd: widget.onAdd,
+              onOrders: widget.onSeeAll,
+              onMoney: widget.onMoney,
+            ),
+            const SizedBox(height: 12),
             Container(
               padding: const EdgeInsets.all(16),
               decoration: WebSurfaces.card(radius: 24),
@@ -158,132 +207,94 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       ),
                     ],
                   ),
-                  _StatusRow(
-                    label: s.inProgress,
-                    color: AppColors.warning,
-                    count: _countStatus('En cours'),
-                    total: total,
-                  ),
-                  _StatusRow(
-                    label: s.inDepot,
-                    color: AppColors.depot,
-                    count: _countStatus('En dépôt'),
-                    total: total,
-                  ),
-                  _StatusRow(
-                    label: s.inRoute,
-                    color: AppColors.info,
-                    count: _countStatus('En route'),
-                    total: total,
-                  ),
-                  _StatusRow(
-                    label: s.redeliver,
-                    color: AppColors.relivrer,
-                    count: _countStatus('Relivrer'),
-                    total: total,
-                  ),
-                  _StatusRow(
-                    label: s.delivered,
-                    color: AppColors.success,
-                    count: _livre,
-                    total: total,
-                  ),
-                  _StatusRow(
-                    label: s.paid,
-                    color: AppColors.mocha,
-                    count: _paye,
-                    total: total,
-                  ),
-                  _StatusRow(
-                    label: s.cancelled,
-                    color: AppColors.error,
-                    count: _countStatus('Annuler'),
-                    total: total,
-                  ),
+                  ..._activeStatusRows(s, total),
                 ],
               ),
             ),
             const SizedBox(height: 16),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(20),
-              decoration: WebSurfaces.card(radius: 24),
-              child: Directionality(
-                textDirection: TextDirection.rtl,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      s.newRules,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.espresso,
+            Text(
+              s.moreInfo,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 0.4,
+                color: AppColors.textMedium,
+              ),
+            ),
+            const SizedBox(height: 8),
+            _ExpandableHomeSection(
+              title: s.newRules,
+              rtl: true,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  RuleItem(text: s.rulePacked),
+                  RuleItem(text: s.rulePayConfirm),
+                  RuleItem(text: s.ruleReturnFees),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            WeeklyPlanWidget(),
+            const SizedBox(height: 12),
+            _ExpandableHomeSection(
+              title: s.tarifs,
+              child: Column(
+                children: [
+                  for (final tarif in _tarifs)
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+                      decoration: BoxDecoration(
+                        border: Border(
+                          top: BorderSide(
+                            color: Colors.black.withValues(alpha: 0.05),
+                          ),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 36,
+                            height: 36,
+                            decoration: const BoxDecoration(
+                              color: AppColors.cream,
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.local_shipping_outlined,
+                              color: AppColors.brand,
+                              size: 18,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  tarif.type,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.espresso,
+                                  ),
+                                ),
+                                Text(
+                                  s.priceReturn(
+                                    '${tarif.prix} DT',
+                                    '${tarif.prixRetour} DT',
+                                  ),
+                                  style: const TextStyle(
+                                    color: AppColors.textMedium,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    RuleItem(text: s.rulePacked),
-                    RuleItem(text: s.rulePayConfirm),
-                    RuleItem(text: s.ruleReturnFees),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            WeeklyPlanWidget(),
-            const SizedBox(height: 16),
-            Text(
-              s.tarifs,
-              style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w600,
-                color: AppColors.espresso,
-              ),
-            ),
-            const SizedBox(height: 10),
-            ..._tarifs.map(
-              (tarif) => Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: WebSurfaces.card(radius: 16),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 40,
-                        height: 40,
-                        decoration: const BoxDecoration(
-                          color: AppColors.cream,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.local_shipping_outlined,
-                          color: AppColors.brand,
-                          size: 20,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              tarif.type,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.espresso,
-                              ),
-                            ),
-                            Text(
-                              s.priceReturn('${tarif.prix} DT', '${tarif.prixRetour} DT'),
-                              style: const TextStyle(color: AppColors.textMedium),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                ],
               ),
             ),
           ],
@@ -305,7 +316,9 @@ class SenderHeroCard extends StatelessWidget {
     required this.greeting,
     required this.total,
     required this.circulation,
+    required this.delivered,
     required this.deliveredPct,
+    required this.paid,
     required this.paidPct,
   });
 
@@ -313,7 +326,9 @@ class SenderHeroCard extends StatelessWidget {
   final String greeting;
   final int total;
   final int circulation;
+  final int delivered;
   final String deliveredPct;
+  final int paid;
   final String paidPct;
 
   @override
@@ -364,8 +379,8 @@ class SenderHeroCard extends StatelessWidget {
           Row(
             children: [
               _metric(s.inCirculation, '$circulation'),
-              _metric(s.deliveredShare, deliveredPct),
-              _metric(s.paidShare, paidPct),
+              _metric(s.deliveredShare, '$delivered', subtitle: deliveredPct),
+              _metric(s.paidShare, '$paid', subtitle: paidPct),
             ],
           ),
         ],
@@ -373,7 +388,7 @@ class SenderHeroCard extends StatelessWidget {
     );
   }
 
-  Widget _metric(String label, String value) {
+  Widget _metric(String label, String value, {String? subtitle}) {
     return Expanded(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -394,7 +409,124 @@ class SenderHeroCard extends StatelessWidget {
               fontWeight: FontWeight.w600,
             ),
           ),
+          if (subtitle != null)
+            Text(
+              subtitle,
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.55),
+                fontSize: 11,
+              ),
+            ),
         ],
+      ),
+    );
+  }
+}
+
+class _QuickActionsRow extends StatelessWidget {
+  const _QuickActionsRow({
+    this.onAdd,
+    this.onOrders,
+    this.onMoney,
+  });
+
+  final VoidCallback? onAdd;
+  final VoidCallback? onOrders;
+  final VoidCallback? onMoney;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.s;
+    return Row(
+      children: [
+        Expanded(
+          child: _QuickActionChip(
+            icon: Icons.add_box_outlined,
+            label: s.addOrder,
+            onTap: onAdd,
+            emphasized: true,
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: _QuickActionChip(
+            icon: Icons.inventory_2_outlined,
+            label: s.myOrders,
+            onTap: onOrders,
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: _QuickActionChip(
+            icon: Icons.payments_outlined,
+            label: s.myMoney,
+            onTap: onMoney,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _QuickActionChip extends StatelessWidget {
+  const _QuickActionChip({
+    required this.icon,
+    required this.label,
+    this.onTap,
+    this.emphasized = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+  final bool emphasized;
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = emphasized ? AppColors.brand : Colors.white;
+    final fg = emphasized ? Colors.white : AppColors.espresso;
+    return Material(
+      color: bg,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: emphasized
+                ? null
+                : Border.all(color: Colors.black.withValues(alpha: 0.06)),
+            boxShadow: emphasized
+                ? null
+                : [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.04),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+          ),
+          child: Column(
+            children: [
+              Icon(icon, color: fg, size: 22),
+              const SizedBox(height: 6),
+              Text(
+                label,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: fg,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  height: 1.2,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -436,16 +568,17 @@ class _StatusRow extends StatelessWidget {
             ),
           ),
           Text(
-            context.s.percentOf(pct),
-            style: const TextStyle(fontSize: 12, color: AppColors.textMedium),
-          ),
-          const SizedBox(width: 10),
-          Text(
             '$count',
             style: const TextStyle(
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w700,
+              fontSize: 16,
               color: AppColors.espresso,
             ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            context.s.percentOf(pct),
+            style: const TextStyle(fontSize: 12, color: AppColors.textMedium),
           ),
         ],
       ),
@@ -461,7 +594,7 @@ class RuleItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -471,5 +604,74 @@ class RuleItem extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+class _ExpandableHomeSection extends StatefulWidget {
+  const _ExpandableHomeSection({
+    required this.title,
+    required this.child,
+    this.rtl = false,
+  });
+
+  final String title;
+  final Widget child;
+  final bool rtl;
+
+  @override
+  State<_ExpandableHomeSection> createState() => _ExpandableHomeSectionState();
+}
+
+class _ExpandableHomeSectionState extends State<_ExpandableHomeSection> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final content = Container(
+      decoration: WebSurfaces.card(radius: 24),
+      child: Column(
+        children: [
+          Semantics(
+            button: true,
+            expanded: _open,
+            label: widget.title,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(24),
+              onTap: () => setState(() => _open = !_open),
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        widget.title,
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.espresso,
+                        ),
+                      ),
+                    ),
+                    Icon(
+                      _open ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,
+                      color: AppColors.textMedium,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          AnimatedCrossFade(
+            duration: const Duration(milliseconds: 250),
+            crossFadeState:
+                _open ? CrossFadeState.showSecond : CrossFadeState.showFirst,
+            firstChild: const SizedBox(width: double.infinity),
+            secondChild: widget.child,
+          ),
+        ],
+      ),
+    );
+    if (!widget.rtl) return content;
+    return Directionality(textDirection: TextDirection.rtl, child: content);
   }
 }
