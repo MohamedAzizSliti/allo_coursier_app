@@ -1,3 +1,4 @@
+import '../domain/colis_payout.dart';
 import 'commande_model.dart';
 import 'parcel_status.dart';
 import 'user_model.dart';
@@ -48,7 +49,7 @@ class DriverDayStats {
           inRoute++;
         case ParcelStatus.livrer:
           delivered++;
-          earnings += row.produitPrixTotal;
+          earnings += orderNetCredit(row);
         case ParcelStatus.annuler:
           cancelled++;
         case ParcelStatus.relivrer:

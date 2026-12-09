@@ -177,7 +177,7 @@ Future<pw.Document> buildOrdersPdfDocument(
                           ),
                         ),
                         pw.Text(
-                          OfficeContact.pdfPhone,
+                          OfficeContact.phoneDisplay,
                           style: const pw.TextStyle(color: _muted, fontSize: 10),
                         ),
                         pw.Text(

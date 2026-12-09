@@ -692,6 +692,10 @@ class AppStrings {
       _t('تعذر تحميل الإشعارات.', 'Impossible de charger les notifications.');
   String get cannotMarkRead =>
       _t('تعذر التعليم كمقروء', 'Impossible de marquer comme lu');
+  String get markAllRead =>
+      _t('تعليم الكل كمقروء', 'Tout marquer comme lu');
+  String get allMarkedRead =>
+      _t('تم تعليم كل الإشعارات كمقروءة', 'Toutes les notifications sont lues');
   String get notificationDeleted => _t('تم حذف الإشعار', 'Notification supprimée');
   String get cannotDeleteNotification =>
       _t('تعذر حذف الإشعار', 'Impossible de supprimer la notification');

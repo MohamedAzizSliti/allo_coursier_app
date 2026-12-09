@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../../domain/colis_payout.dart';
 import '../../l10n/l10n.dart';
 import '../../models/commande_model.dart';
 import '../../theme/app_theme.dart';
-import '../../widgets/parcel_amounts_card.dart';
 import '../../widgets/status_chip.dart';
 
 class DriverParcelCard extends StatelessWidget {
@@ -85,10 +85,12 @@ class DriverParcelCard extends StatelessWidget {
                         ),
                       ],
                       const SizedBox(height: 8),
-                      ParcelAmountLines(
-                        colisPrice: commande.produitPrixTotal,
-                        deliveryFee: commande.fraisLivraison,
-                        dense: true,
+                      Text(
+                        s.amountTnd(orderNetCredit(commande).toStringAsFixed(2)),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.espresso,
+                        ),
                       ),
                       const SizedBox(height: 8),
                       StatusChip(status: commande.status),

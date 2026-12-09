@@ -93,6 +93,30 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     }
   }
 
+  Future<void> _markAllRead() async {
+    try {
+      await _notifService.markAllRead();
+      if (!mounted) return;
+      if (_live) {
+        NotificationInbox.instance.markAllReadLocal();
+      } else {
+        setState(() {
+          _notifications = [
+            for (final item in _notifications) item.copyWith(isRead: true),
+          ];
+        });
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.s.allMarkedRead)),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.s.cannotMarkRead)),
+      );
+    }
+  }
+
   Future<void> _markRead(NotificationItem notif, int index) async {
     if (notif.isRead) return;
     try {
@@ -174,7 +198,20 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         icon: Icons.notifications_off_outlined,
       );
     }
-    return RefreshIndicator(
+    final unread = _notifications.any((item) => !item.isRead);
+    return Column(
+      children: [
+        if (unread)
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: TextButton.icon(
+              onPressed: _markAllRead,
+              icon: const Icon(Icons.done_all, size: 18),
+              label: Text(context.s.markAllRead),
+            ),
+          ),
+        Expanded(
+          child: RefreshIndicator(
       color: AppColors.brand,
       onRefresh: _live ? NotificationInbox.instance.refresh : _fetchNotifications,
       child: ListView.builder(
@@ -270,6 +307,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           );
         },
       ),
+          ),
+        ),
+      ],
     );
   }
 }

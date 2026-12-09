@@ -206,6 +206,57 @@ class _UserDetailsScreenState extends State<UserDetailsScreen> {
     }
   }
 
+  Future<void> _setPassword() async {
+    final user = userData;
+    if (user == null || _busy) return;
+    final controller = TextEditingController();
+    final password = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(context.s.newPassword),
+        content: TextField(
+          controller: controller,
+          obscureText: true,
+          autofocus: true,
+          decoration: InputDecoration(labelText: context.s.password),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(context.s.cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
+            child: Text(context.s.savePassword),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (password == null || !mounted) return;
+    if (password.length < 6) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.s.passwordTooShort)),
+      );
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      await _userService.setPassword(user.id, password);
+      if (!mounted) return;
+      setState(() => _busy = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.s.passwordUpdated)),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.s.passwordUpdateFailed)),
+      );
+    }
+  }
+
   Future<void> _confirmDelete() async {
     final user = userData;
     if (user == null || _busy) return;
@@ -332,6 +383,23 @@ class _UserDetailsScreenState extends State<UserDetailsScreen> {
                               ListTile(
                                 leading: const Icon(Icons.badge_outlined),
                                 title: Text(userData!.cin!),
+                              ),
+                            if (canSetUserPassword(
+                              actorRole: _actorRole,
+                              targetRole: userData!.role,
+                              actorId: _actorId ?? '',
+                              targetId: userData!.id,
+                            ))
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+                                child: SizedBox(
+                                  width: double.infinity,
+                                  child: OutlinedButton.icon(
+                                    onPressed: _busy ? null : _setPassword,
+                                    icon: const Icon(Icons.password),
+                                    label: Text(context.s.newPassword),
+                                  ),
+                                ),
                               ),
                           ],
                         ),

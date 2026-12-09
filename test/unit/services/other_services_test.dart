@@ -29,6 +29,23 @@ void main() {
     expect(users.single.id, '1');
   });
 
+  test('listUsers drops Odoo system logins from the staff directory', () async {
+    final api = createMockApi((options) {
+      return Response(
+        requestOptions: options,
+        statusCode: 200,
+        data: ok([
+          {'id': '10', 'email': 'r@a.tn', 'name': 'Rabeb', 'role': 'admin'},
+          {'id': '11', 'email': 'i@a.tn', 'name': 'Islem', 'role': 'agent'},
+          {'id': '1', 'email': 'bot@a.tn', 'name': 'OdooBot', 'role': 'agent'},
+          {'id': '4', 'email': 'pub@a.tn', 'name': 'Public user', 'role': 'agent'},
+        ]),
+      );
+    });
+    final users = await UserApiService(api).listUsers(role: 'agent');
+    expect(users.map((u) => u.name).toList(), ['Rabeb', 'Islem']);
+  });
+
   test('UserApiService getUser hits /users/:id', () async {
     final api = createMockApi((options) {
       expect(options.path, '/users/203');

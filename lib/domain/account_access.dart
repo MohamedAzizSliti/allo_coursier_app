@@ -31,3 +31,28 @@ bool canBanOrDeleteAccount({
   }
   return false;
 }
+
+/// Odoo built-in logins. They have no `staff_roles` row, so the web directory
+/// omits them. The phone applies the same cut when the API still returns them.
+bool isOdooSystemAccount(String name) {
+  final folded = name.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+  return folded == 'odoobot' ||
+      folded == 'public user' ||
+      folded == 'default user template' ||
+      folded == 'portal user template';
+}
+
+/// Only an admin may reset the password of an agent, expéditeur, or driver.
+/// Never their own account, and never another admin.
+bool canSetUserPassword({
+  required String? actorRole,
+  required String targetRole,
+  required String actorId,
+  required String targetId,
+}) {
+  if (actorId.isEmpty || targetId.isEmpty || actorId == targetId) return false;
+  if (actorRole != 'admin') return false;
+  return targetRole == 'agent' ||
+      targetRole == 'business_client' ||
+      targetRole == 'delivery_person';
+}

@@ -67,8 +67,8 @@ void main() {
   test('DriverDayStats counts Livré as delivered and sums earnings', () {
     const rows = [
       CommandeModel(id: '1', status: 'En route'),
-      CommandeModel(id: '2', status: 'Livrer', produitPrixTotal: 10),
-      CommandeModel(id: '3', status: 'Livré', produitPrixTotal: 5),
+      CommandeModel(id: '2', status: 'Livrer', produitPrixTotal: 10, fraisLivraison: 2),
+      CommandeModel(id: '3', status: 'Livré', produitPrixTotal: 5, fraisLivraison: 1),
       CommandeModel(id: '4', status: 'Annuler'),
       CommandeModel(id: '5', status: 'Relivrer'),
       CommandeModel(id: '6', status: 'Retour'),
@@ -80,6 +80,6 @@ void main() {
     expect(stats.cancelled, 1);
     expect(stats.redeliver, 1);
     expect(stats.retour, 1);
-    expect(stats.earnings, 15);
+    expect(stats.earnings, 12);
   });
 }

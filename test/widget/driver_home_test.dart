@@ -77,12 +77,9 @@ void main() {
     expect(find.textContaining('Sami'), findsOneWidget);
     expect(find.textContaining('Gabes'), findsOneWidget);
     expect(find.text('kaak'), findsOneWidget);
-    expect(find.text('سعر الطرد'), findsOneWidget);
-    expect(find.text('209.00 د.ت'), findsOneWidget);
-    expect(find.text('رسوم التوصيل'), findsOneWidget);
-    expect(find.text('8.00 د.ت'), findsOneWidget);
-    expect(find.text('المجموع'), findsOneWidget);
-    expect(find.text('217.00 د.ت'), findsOneWidget);
+    expect(find.text('201.00 د.ت'), findsOneWidget);
+    expect(find.text('209.00 د.ت'), findsNothing);
+    expect(find.text('8.00 د.ت'), findsNothing);
 
     await tester.tap(find.text('HT83681'));
     expect(opened, isTrue);

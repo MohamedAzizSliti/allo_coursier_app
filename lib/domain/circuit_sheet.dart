@@ -15,15 +15,32 @@ const kCircuitColumns = <({String key, String label})>[
 
 /// Relative flex widths matching the web circuit PDF.
 const kCircuitColumnFlex = <String, double>{
-  'expediteur': 1.45,
-  'adresse': 1.85,
-  'gouv': 0.85,
+  'expediteur': 1.4,
+  'adresse': 1.75,
+  'gouv': 1,
   'phone': 1,
   'total': 0.95,
-  'article': 1.15,
+  'article': 1.1,
   'description': 0.95,
   'remarques': 0.9,
 };
+
+/// Soft cap so the bon de livraison starts a new page every 8 colis.
+const kCircuitRowsPerPage = 8;
+
+List<List<T>> chunkCircuitOrders<T>(
+  List<T> orders, {
+  int size = kCircuitRowsPerPage,
+}) {
+  final pageSize = size < 1 ? 1 : size;
+  if (orders.isEmpty) return [<T>[]];
+  final pages = <List<T>>[];
+  for (var i = 0; i < orders.length; i += pageSize) {
+    final end = i + pageSize > orders.length ? orders.length : i + pageSize;
+    pages.add(orders.sublist(i, end));
+  }
+  return pages;
+}
 
 /// Bon de livraison number as printed: 1 → BL0001, 2749 → BL2749.
 String formatBonLivraison(int id) {

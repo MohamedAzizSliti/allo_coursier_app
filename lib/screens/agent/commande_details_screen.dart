@@ -224,6 +224,32 @@ class _CommandeDetailsScreenState extends State<CommandeDetailsScreen> {
     );
   }
 
+  Future<void> _staffCancel() async {
+    final s = context.s;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(s.cancelOrderConfirmTitle),
+        content: Text(s.cancelOrderConfirmBody),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(s.cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(s.cancelOrderConfirm),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    await _run(
+      () => _commandeService.staffCancel(widget.commandeId),
+      s.orderCancelledSuccess,
+    );
+  }
+
   Future<void> _editColisFields() async {
     final order = _commande;
     if (order == null) return;
@@ -694,6 +720,21 @@ class _CommandeDetailsScreenState extends State<CommandeDetailsScreen> {
                       OutlinedButton(
                         onPressed: _busy ? null : _returnToDepot,
                         child: Text(s.returnDepot),
+                      ),
+                    ],
+                    if (status != null &&
+                        _transitions.canStaffCancel(status, _role)) ...[
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          onPressed: _busy ? null : _staffCancel,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.error,
+                          ),
+                          icon: const Icon(Icons.block),
+                          label: Text(s.cancelOrder),
+                        ),
                       ),
                     ],
                   ],

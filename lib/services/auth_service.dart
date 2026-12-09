@@ -1,3 +1,4 @@
+import '../domain/account_access.dart';
 import '../models/user_model.dart';
 import 'api_client.dart';
 
@@ -10,7 +11,13 @@ class UserApiService {
     final query = <String, dynamic>{};
     if (role != null && role.isNotEmpty) query['role'] = role;
     final list = await _api.getList('/users', query.isEmpty ? null : query);
-    return list.map((e) => UserModel.fromJson(e as Map<String, dynamic>)).toList();
+    return list
+        .map((e) => UserModel.fromJson(e as Map<String, dynamic>))
+        .where((user) {
+          final staff = user.role == 'admin' || user.role == 'agent';
+          return !staff || !isOdooSystemAccount(user.name);
+        })
+        .toList();
   }
 
   Future<UserModel> getUser(String id) async {
@@ -51,6 +58,10 @@ class UserApiService {
   Future<UserModel> unbanUser(String id) async {
     final data = await _api.post('/users/$id/unban');
     return UserModel.fromJson(data);
+  }
+
+  Future<void> setPassword(String id, String password) async {
+    await _api.post('/users/$id/password', {'password': password});
   }
 
   Future<UserModel> updateProfile(UserModel user) async {

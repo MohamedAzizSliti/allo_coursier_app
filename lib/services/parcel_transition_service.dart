@@ -98,6 +98,12 @@ class ParcelTransitionService {
     }
   }
 
+  /// Admin/agent may cancel a colis that is still En cours or En dépôt.
+  bool canStaffCancel(ParcelStatus status, OfficeRole role) {
+    if (role != OfficeRole.admin && role != OfficeRole.agent) return false;
+    return status == ParcelStatus.enCours || status == ParcelStatus.enDepot;
+  }
+
   bool canStaffClaim(ParcelStatus status, OfficeRole role) {
     if (role != OfficeRole.admin && role != OfficeRole.agent) return false;
     return status == ParcelStatus.enDepot || status == ParcelStatus.relivrer;

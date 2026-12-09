@@ -78,6 +78,10 @@ class NotificationApiService {
     await _api.post('/notifications/$id/read');
   }
 
+  Future<void> markAllRead() async {
+    await _api.post('/notifications/read-all');
+  }
+
   Future<void> registerPushToken(String token, {String platform = 'android'}) async {
     await _api.post('/push-tokens', {'token': token, 'platform': platform});
   }

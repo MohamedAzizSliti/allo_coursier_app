@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../../domain/colis_payout.dart';
 import '../../domain/driver_calendar.dart';
 import '../../domain/gouvernorat_groups.dart';
 import '../../l10n/l10n.dart';
@@ -349,7 +350,7 @@ class _CourseRow extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Text(
-                      '${money.format(order.produitPrixTotal)} DT',
+                      '${money.format(orderNetCredit(order))} DT',
                       style: const TextStyle(
                         fontWeight: FontWeight.w700,
                         color: AppColors.espresso,

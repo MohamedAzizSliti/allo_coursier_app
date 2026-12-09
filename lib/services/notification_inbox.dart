@@ -81,6 +81,11 @@ class NotificationInbox extends ChangeNotifier {
     }
   }
 
+  void markAllReadLocal() {
+    items = [for (final item in items) item.copyWith(isRead: true)];
+    notifyListeners();
+  }
+
   void markReadLocal(String id) {
     items = [
       for (final item in items)

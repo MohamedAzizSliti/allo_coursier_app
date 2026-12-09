@@ -33,122 +33,116 @@ Future<void> printAndShowPDF({
       i: pw.FlexColumnWidth(kCircuitColumnFlex[kCircuitColumns[i].key] ?? 1),
   };
 
-  pdf.addPage(
-    pw.MultiPage(
-      pageFormat: PdfPageFormat.a4,
-      margin: const pw.EdgeInsets.fromLTRB(8, 10, 8, 18),
-      theme: theme,
-      maxPages: 40,
-      header: (context) {
-        return pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-          children: [
-            pw.Row(
-              crossAxisAlignment: pw.CrossAxisAlignment.start,
-              children: [
-                if (logoBytes != null) ...[
-                  pw.Image(pw.MemoryImage(logoBytes), width: 36, height: 36),
-                  pw.SizedBox(width: 6),
-                ],
-                pw.Expanded(
-                  child: pw.Column(
-                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+  final pages = chunkCircuitOrders(sorted);
+  for (var pageIndex = 0; pageIndex < pages.length; pageIndex++) {
+    final pageOrders = pages[pageIndex];
+    pdf.addPage(
+      pw.Page(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.fromLTRB(8, 10, 8, 18),
+        theme: theme,
+        build: (context) {
+          return pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+            children: [
+              pw.Row(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  if (logoBytes != null) ...[
+                    pw.Image(pw.MemoryImage(logoBytes), width: 36, height: 36),
+                    pw.SizedBox(width: 6),
+                  ],
+                  pw.Expanded(
+                    child: pw.Column(
+                      crossAxisAlignment: pw.CrossAxisAlignment.start,
+                      children: [
+                        pw.Text(
+                          OfficeContact.name,
+                          style: pw.TextStyle(
+                            fontSize: 11,
+                            fontWeight: pw.FontWeight.bold,
+                          ),
+                        ),
+                        pw.Text(
+                          OfficeContact.address,
+                          style: const pw.TextStyle(fontSize: 7),
+                        ),
+                        pw.Text(
+                          'MF ${OfficeContact.matriculeFiscal}',
+                          style: const pw.TextStyle(fontSize: 7),
+                        ),
+                      ],
+                    ),
+                  ),
+                  pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.end,
                     children: [
                       pw.Text(
-                        OfficeContact.name,
+                        bonLivraison,
                         style: pw.TextStyle(
-                          fontSize: 11,
+                          fontSize: 12,
                           fontWeight: pw.FontWeight.bold,
                         ),
                       ),
                       pw.Text(
-                        OfficeContact.address,
-                        style: const pw.TextStyle(fontSize: 7),
+                        '${sorted.length} Colis',
+                        style: pw.TextStyle(
+                          fontSize: 10,
+                          fontWeight: pw.FontWeight.bold,
+                        ),
                       ),
                       pw.Text(
-                        'MF ${OfficeContact.matriculeFiscal}',
-                        style: const pw.TextStyle(fontSize: 7),
+                        'Livreur : $livreurName',
+                        style: const pw.TextStyle(fontSize: 7.5),
+                      ),
+                      pw.Text(
+                        'Véhicule : $vehicleLabel',
+                        style: const pw.TextStyle(fontSize: 7.5),
+                      ),
+                      pw.Text(
+                        'Date : $dayLabel',
+                        style: const pw.TextStyle(fontSize: 7.5),
                       ),
                     ],
                   ),
-                ),
-                pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.end,
-                  children: [
-                    pw.Text(
-                      bonLivraison,
-                      style: pw.TextStyle(
-                        fontSize: 12,
-                        fontWeight: pw.FontWeight.bold,
-                      ),
-                    ),
-                    pw.Text(
-                      '${sorted.length} Colis',
-                      style: pw.TextStyle(
-                        fontSize: 10,
-                        fontWeight: pw.FontWeight.bold,
-                      ),
-                    ),
-                    pw.Text(
-                      'Livreur : $livreurName',
-                      style: const pw.TextStyle(fontSize: 7.5),
-                    ),
-                    pw.Text(
-                      'Véhicule : $vehicleLabel',
-                      style: const pw.TextStyle(fontSize: 7.5),
-                    ),
-                    pw.Text(
-                      'Date : $dayLabel',
-                      style: const pw.TextStyle(fontSize: 7.5),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            pw.SizedBox(height: 6),
-          ],
-        );
-      },
-      footer: (context) {
-        return pw.Padding(
-          padding: const pw.EdgeInsets.only(top: 2),
-          child: pw.Text(
-            'Page: ${context.pageNumber}/${context.pagesCount}',
-            style: const pw.TextStyle(fontSize: 8),
-          ),
-        );
-      },
-      build: (context) {
-        // Single TableHelper so MultiPage packs rows to the bottom of each page.
-        return [
-          pw.TableHelper.fromTextArray(
-            headers: [for (final column in kCircuitColumns) column.label],
-            data: [
-              for (final order in sorted)
-                [
-                  for (final column in kCircuitColumns)
-                    circuitCell(order, column.key),
                 ],
+              ),
+              pw.SizedBox(height: 6),
+              pw.TableHelper.fromTextArray(
+                headers: [for (final column in kCircuitColumns) column.label],
+                data: [
+                  for (final order in pageOrders)
+                    [
+                      for (final column in kCircuitColumns)
+                        circuitCell(order, column.key),
+                    ],
+                ],
+                columnWidths: columnWidths,
+                border: pw.TableBorder.all(color: PdfColors.black, width: 0.5),
+                headerDecoration: pw.BoxDecoration(color: headerBg),
+                headerStyle: pw.TextStyle(
+                  fontWeight: pw.FontWeight.bold,
+                  fontSize: 7,
+                ),
+                headerAlignment: pw.Alignment.centerLeft,
+                cellStyle: const pw.TextStyle(fontSize: 7.5, lineSpacing: 1),
+                cellAlignment: pw.Alignment.centerLeft,
+                cellPadding: const pw.EdgeInsets.symmetric(
+                  vertical: 2,
+                  horizontal: 2,
+                ),
+              ),
+              pw.Spacer(),
+              pw.Text(
+                'Page: ${pageIndex + 1}/${pages.length}',
+                style: const pw.TextStyle(fontSize: 8),
+              ),
             ],
-            columnWidths: columnWidths,
-            border: pw.TableBorder.all(color: PdfColors.black, width: 0.5),
-            headerDecoration: pw.BoxDecoration(color: headerBg),
-            headerStyle: pw.TextStyle(
-              fontWeight: pw.FontWeight.bold,
-              fontSize: 7,
-            ),
-            headerAlignment: pw.Alignment.centerLeft,
-            cellStyle: const pw.TextStyle(fontSize: 7.5, lineSpacing: 1),
-            cellAlignment: pw.Alignment.centerLeft,
-            cellPadding: const pw.EdgeInsets.symmetric(
-              vertical: 2,
-              horizontal: 2,
-            ),
-          ),
-        ];
-      },
-    ),
-  );
+          );
+        },
+      ),
+    );
+  }
 
   final bytes = await pdf.save();
   await Printing.sharePdf(

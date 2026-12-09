@@ -75,6 +75,15 @@ void main() {
     expect(circuitCell(order(phone: '29544521/97122645'), 'phone'), '29544521\n97122645');
   });
 
+  test('chunkCircuitOrders starts a new page every 8 colis', () {
+    final rows = [for (var i = 0; i < 9; i++) order(gov: 'Tunis')];
+    final pages = chunkCircuitOrders(rows);
+    expect(pages, hasLength(2));
+    expect(pages.first, hasLength(8));
+    expect(pages.last, hasLength(1));
+    expect(chunkCircuitOrders(<CommandeModel>[]), hasLength(1));
+  });
+
   test('sortCircuitOrders orders by gouvernorat then ville', () {
     final sorted = sortCircuitOrders([
       order(gov: 'Zaghouan', ville: 'Zaghouan'),

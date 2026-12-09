@@ -358,6 +358,12 @@ class CommandeApiService {
     return CommandeModel.fromJson(data);
   }
 
+  /// Admin/agent: En cours or En dépôt → Annuler, and clear the driver.
+  Future<CommandeModel> staffCancel(String id) async {
+    final data = await _api.post('/commandes/$id/staff-annuler');
+    return CommandeModel.fromJson(data);
+  }
+
   Future<CommandeModel> annuler(String id, {String? reason}) async {
     final body = <String, dynamic>{};
     final motif = reason?.trim();
