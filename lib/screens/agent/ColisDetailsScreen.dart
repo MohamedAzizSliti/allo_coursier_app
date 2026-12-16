@@ -6,6 +6,7 @@ import '../../models/commande_model.dart';
 import '../../models/vehicle_model.dart';
 import '../../services/commande_api_service.dart';
 import '../../services/pdf_preview.dart';
+import '../../services/staff_delivery_prefs.dart';
 import '../../services/vehicle_api_service.dart';
 import '../../widgets/parcel_amounts_card.dart';
 import '../../widgets/vehicle_dropdown.dart';
@@ -41,12 +42,34 @@ class _ColisDetailsScreenState extends State<ColisDetailsScreen> {
       final results = await Future.wait([
         _commandeService.getCommande(widget.colisId),
         _vehicleService.listVehicles(),
+        StaffDeliveryPrefsService.instance.read(),
       ]);
       if (!mounted) return;
 
+      final prefs = results[2] as StaffDeliveryPrefs;
+      final list = results[1] as List<VehicleModel>;
+      DateTime? prefDate;
+      if (prefs.dateValue.isNotEmpty) {
+        final parts = prefs.dateValue.split('-');
+        if (parts.length == 3) {
+          final year = int.tryParse(parts[0]);
+          final month = int.tryParse(parts[1]);
+          final day = int.tryParse(parts[2]);
+          if (year != null && month != null && day != null) {
+            prefDate = DateTime(year, month, day);
+          }
+        }
+      }
+      final prefVehicle = prefs.vehicleId.isNotEmpty &&
+              list.any((v) => v.id == prefs.vehicleId)
+          ? prefs.vehicleId
+          : null;
+
       setState(() {
         colisData = results[0] as CommandeModel;
-        vehicles = results[1] as List<VehicleModel>;
+        vehicles = list;
+        selectedDate = prefDate;
+        selectedVehicle = prefVehicle;
         isLoading = false;
       });
     } catch (e) {
@@ -72,10 +95,15 @@ class _ColisDetailsScreenState extends State<ColisDetailsScreen> {
     }
 
     try {
+      final day = DateFormat('yyyy-MM-dd').format(selectedDate!);
       await _commandeService.confirmColis(
         widget.colisId,
         vehicleId: selectedVehicle!,
-        deliveryDate: DateFormat('yyyy-MM-dd').format(selectedDate!),
+        deliveryDate: day,
+      );
+      await StaffDeliveryPrefsService.instance.write(
+        vehicleId: selectedVehicle!,
+        dateValue: day,
       );
       if (!mounted) return;
 
@@ -160,6 +188,10 @@ class _ColisDetailsScreenState extends State<ColisDetailsScreen> {
                             );
                             if (pickedDate != null) {
                               setState(() => selectedDate = pickedDate);
+                              StaffDeliveryPrefsService.instance.write(
+                                dateValue: DateFormat('yyyy-MM-dd')
+                                    .format(pickedDate),
+                              );
                             }
                           },
                           child: Text(
@@ -174,8 +206,13 @@ class _ColisDetailsScreenState extends State<ColisDetailsScreen> {
                           vehicles: vehicles,
                           value: selectedVehicle,
                           hint: context.s.chooseVehicle,
-                          onChanged: (value) =>
-                              setState(() => selectedVehicle = value),
+                          onChanged: (value) {
+                            setState(() => selectedVehicle = value);
+                            if (value != null) {
+                              StaffDeliveryPrefsService.instance
+                                  .write(vehicleId: value);
+                            }
+                          },
                         ),
                         const SizedBox(height: 20),
                         SizedBox(

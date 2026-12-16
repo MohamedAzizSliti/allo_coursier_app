@@ -204,6 +204,52 @@ class AlloApi {
 
   void clearGetCache() => _getCache.clear();
 
+  /// Drop cached GETs whose path starts with any [prefixes] (e.g. `/commandes`).
+  void invalidateGetCache([List<String> prefixes = const []]) {
+    if (prefixes.isEmpty) {
+      _getCache.clear();
+      return;
+    }
+    _getCache.removeWhere((key, _) {
+      final path = key.split('?').first;
+      for (final prefix in prefixes) {
+        if (path == prefix || path.startsWith('$prefix/')) return true;
+      }
+      return false;
+    });
+  }
+
+  List<String> _mutationCachePrefixes(String path) {
+    if (path.startsWith('/notifications')) {
+      return const ['/notifications'];
+    }
+    if (path.startsWith('/commandes') ||
+        path.startsWith('/colis-du-jour') ||
+        path.startsWith('/scanner') ||
+        path.startsWith('/payments') ||
+        path.startsWith('/circuits')) {
+      return const [
+        '/commandes',
+        '/colis-du-jour',
+        '/dashboard',
+        '/users',
+        '/payments',
+        '/transactions',
+        '/activity',
+      ];
+    }
+    if (path.startsWith('/users') ||
+        path.startsWith('/vehicles') ||
+        path.startsWith('/places')) {
+      return const ['/users', '/vehicles', '/places', '/dashboard'];
+    }
+    if (path.startsWith('/auth')) {
+      return const ['/auth/me', '/users'];
+    }
+    // Unknown mutation — keep previous safe behavior.
+    return const [];
+  }
+
   Future<void> loadToken() async {
     final token = await _store.read(ApiConfig.accessTokenKey);
     if (token != null) {
@@ -441,20 +487,20 @@ class AlloApi {
 
   Future<Map<String, dynamic>> post(String path, [Map<String, dynamic>? body]) async {
     final res = await _send('POST', path, data: body ?? {});
-    clearGetCache();
+    invalidateGetCache(_mutationCachePrefixes(path));
     return unwrapEnvelope(res.data);
   }
 
   Future<Map<String, dynamic>> patch(String path, Map<String, dynamic> body) async {
     final res = await _send('PATCH', path, data: body);
-    clearGetCache();
+    invalidateGetCache(_mutationCachePrefixes(path));
     return unwrapEnvelope(res.data);
   }
 
   Future<void> delete(String path) async {
     final res = await _send('DELETE', path);
     unwrapEnvelope(res.data);
-    clearGetCache();
+    invalidateGetCache(_mutationCachePrefixes(path));
   }
 
   Future<String?> getStoredRole() => _store.read(ApiConfig.userRoleKey);

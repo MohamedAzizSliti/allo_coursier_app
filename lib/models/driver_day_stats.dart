@@ -24,7 +24,8 @@ class DriverDayStats {
     required this.redeliver,
     required this.retour,
     required this.earnings,
-  });
+    int? total,
+  }) : total = total ?? rows.length;
 
   final List<CommandeModel> rows;
   final int inRoute;
@@ -33,8 +34,7 @@ class DriverDayStats {
   final int redeliver;
   final int retour;
   final double earnings;
-
-  int get total => rows.length;
+  final int total;
 
   factory DriverDayStats.fromRows(List<CommandeModel> rows) {
     var inRoute = 0;
@@ -68,6 +68,28 @@ class DriverDayStats {
       redeliver: redeliver,
       retour: retour,
       earnings: earnings,
+    );
+  }
+
+  /// Counts from API `total` (pageSize 1) + earnings from Livré rows only.
+  factory DriverDayStats.fromCounts({
+    required int inRoute,
+    required int delivered,
+    required int cancelled,
+    required int redeliver,
+    required int retour,
+    required int enDepot,
+    required double earnings,
+  }) {
+    return DriverDayStats(
+      rows: const [],
+      inRoute: inRoute,
+      delivered: delivered,
+      cancelled: cancelled,
+      redeliver: redeliver,
+      retour: retour,
+      earnings: earnings,
+      total: inRoute + delivered + cancelled + redeliver + retour + enDepot,
     );
   }
 }

@@ -12,6 +12,7 @@ import '../../services/api_client.dart';
 import '../../services/auth_service.dart';
 import '../../services/circuit_api_service.dart';
 import '../../services/commande_api_service.dart';
+import '../../services/staff_delivery_prefs.dart';
 import '../../services/vehicle_api_service.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/empty_state.dart';
@@ -51,7 +52,33 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
     super.initState();
     final now = DateTime.now();
     selectedDate = DateTime(now.year, now.month, now.day);
-    _fetchVehicles();
+    _restorePrefsThenLoad();
+  }
+
+  Future<void> _restorePrefsThenLoad() async {
+    try {
+      final prefs = await StaffDeliveryPrefsService.instance.read();
+      if (!mounted) return;
+      if (prefs.dateValue.isNotEmpty) {
+        final parts = prefs.dateValue.split('-');
+        if (parts.length == 3) {
+          final year = int.tryParse(parts[0]);
+          final month = int.tryParse(parts[1]);
+          final day = int.tryParse(parts[2]);
+          if (year != null && month != null && day != null) {
+            selectedDate = DateTime(year, month, day);
+          }
+        }
+      }
+      if (prefs.vehicleId.isNotEmpty) {
+        selectedCarId = prefs.vehicleId;
+      }
+    } catch (_) {
+      // Keep today's default date if prefs are corrupt.
+    }
+    if (!mounted) return;
+    await _fetchVehicles();
+    if (selectedCarId != null) await _fetchActiveDeliveries();
   }
 
   @override
@@ -64,8 +91,11 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
     try {
       final vehicles = await _vehicleService.listVehicles();
       if (!mounted) return;
+      final stillValid = selectedCarId != null &&
+          vehicles.any((v) => v.id == selectedCarId);
       setState(() {
         _vehicles = vehicles;
+        if (!stillValid) selectedCarId = null;
         _error = null;
       });
     } catch (e) {
@@ -125,6 +155,9 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
     );
     if (picked != null) {
       setState(() => selectedDate = picked);
+      await StaffDeliveryPrefsService.instance.write(
+        dateValue: DateFormat('yyyy-MM-dd').format(picked),
+      );
       _fetchActiveDeliveries();
     }
   }
@@ -255,6 +288,9 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
               hint: s.selectVehicle,
               onChanged: (value) {
                 setState(() => selectedCarId = value);
+                StaffDeliveryPrefsService.instance.write(
+                  vehicleId: value ?? '',
+                );
                 _fetchActiveDeliveries();
               },
             ),

@@ -209,6 +209,22 @@ class AppStrings {
       );
   String get company => _t('الشركة / المحل', 'Société / boutique');
   String get cin => _t('ب.ت.و / المعرف الجبائي', 'CIN / matricule fiscale');
+  String get identityKind => _t('نوع المعرف', 'Type d\'identité');
+  String get identityCin => _t('ب.ت.و (CIN)', 'CIN');
+  String get identityMatricule =>
+      _t('المعرف الجبائي', 'Matricule fiscal');
+  String get identityNone => _t('بدون', 'Aucun');
+  String get identityValue => _t('رقم المعرف', 'Numéro d\'identité');
+  String get identityChooseKind => _t(
+        'اختر CIN أو المعرف الجبائي',
+        'Choisissez CIN ou matricule fiscal',
+      );
+  String get identityCinInvalid =>
+      _t('CIN غير صالح (8 أرقام)', 'CIN invalide (8 chiffres)');
+  String get identityMatriculeInvalid =>
+      _t('معرف جبائي غير صالح', 'Matricule fiscal invalide');
+  String get identityValueRequired =>
+      _t('الرقم مطلوب', 'Le numéro est obligatoire');
   String get saveProfile => _t('حفظ ومتابعة', 'Enregistrer et continuer');
   String get profileSavedLocally => _t(
         'تم حفظ البيانات على هذا الجهاز. الخادم لا يقبل تعديل الملف بعد.',

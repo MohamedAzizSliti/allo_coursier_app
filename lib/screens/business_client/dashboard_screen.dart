@@ -111,6 +111,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       (label: s.inProgress, color: AppColors.warning, count: _countStatus('En cours')),
       (label: s.inDepot, color: AppColors.depot, count: _countStatus('En dépôt')),
       (label: s.inRoute, color: AppColors.info, count: _countStatus('En route')),
+      (label: s.retourStatus, color: AppColors.retour, count: _countStatus('Retour')),
       (label: s.redeliver, color: AppColors.relivrer, count: _countStatus('Relivrer')),
       (label: s.delivered, color: AppColors.success, count: _livre),
       (label: s.paid, color: AppColors.mocha, count: _paye),

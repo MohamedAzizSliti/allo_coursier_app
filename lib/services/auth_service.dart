@@ -65,7 +65,13 @@ class UserApiService {
   }
 
   Future<UserModel> updateProfile(UserModel user) async {
-    final data = await _api.patch('/users/${user.id}', user.toProfileBody());
+    final clearIdentity = user.identityKind == null &&
+        (user.identityValue == null || user.identityValue!.trim().isEmpty) &&
+        (user.cin == null || user.cin!.trim().isEmpty);
+    final data = await _api.patch(
+      '/users/${user.id}',
+      user.toProfileBody(clearIdentity: clearIdentity),
+    );
     return UserModel.fromJson(data).mergedWith(user);
   }
 }

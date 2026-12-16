@@ -20,13 +20,14 @@ CommandeModel order({
 }
 
 void main() {
-  test('cancellation fee is half the delivery fee', () {
-    expect(cancellationFee(8), 4);
-    expect(cancellationFee(7), 3.5);
-    expect(cancellationFee(0), 0);
+  test('cancellation fee is a fixed 2 DT', () {
+    expect(cancellationFee(8), kCancellationFeeDt);
+    expect(cancellationFee(7), 2);
+    expect(cancellationFee(0), 2);
+    expect(cancellationFee(), 2);
   });
 
-  test('handover totals split cash, delivery fees, and half cancellation fees', () {
+  test('handover totals split cash, delivery fees, and fixed cancellation fees', () {
     final totals = paymentTotals([
       order(id: '1', status: 'Livrer', price: 28, fee: 8),
       order(id: '2', status: 'Annuler', fee: 8),
@@ -34,7 +35,7 @@ void main() {
     ]);
     expect(totals.totalCollected, 28);
     expect(totals.totalDeliveryFees, 8);
-    expect(totals.cancellationFees, 4);
+    expect(totals.cancellationFees, 2);
   });
 
   test('confirm payment includes unpaid delivered and cancelled parcels', () {
@@ -46,7 +47,7 @@ void main() {
         order(id: '4', status: 'Annuler', fee: 0, paid: false),
         order(id: '5', status: 'En route'),
       ]),
-      ['1', '3'],
+      ['1', '3', '4'],
     );
   });
 

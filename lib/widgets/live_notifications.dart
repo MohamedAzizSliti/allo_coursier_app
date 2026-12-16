@@ -44,14 +44,24 @@ class _LiveNotificationHostState extends State<LiveNotificationHost>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && SessionController.instance.isSignedIn) {
-      NotificationInbox.instance.refresh();
+    final inbox = NotificationInbox.instance;
+    final signedIn = SessionController.instance.isSignedIn;
+    if (state == AppLifecycleState.resumed && signedIn) {
+      inbox.resume();
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden) {
+      inbox.pause();
     }
   }
 
   void _sync() {
     final session = SessionController.instance;
-    final live = session.isSignedIn && !session.mustChangePassword;
+    // Drivers still have an inbox tab, but always-on polling under fleet load
+    // is expensive — they refresh when opening Notifications / on resume.
+    final live = session.isSignedIn &&
+        !session.mustChangePassword &&
+        session.role != 'delivery_person';
     if (live) {
       NotificationInbox.instance.start();
     } else {

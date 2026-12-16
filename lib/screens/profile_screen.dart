@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../domain/expediteur_identity.dart';
 import '../l10n/l10n.dart';
 import '../models/user_model.dart';
 import '../services/api_client.dart';
@@ -187,8 +188,12 @@ class ProfileOverview extends StatelessWidget {
               ),
               _InfoRow(
                 icon: Icons.badge_outlined,
-                label: s.cin,
-                value: user.cin,
+                label: switch (user.identityKind) {
+                  IdentityKind.matriculeFiscal => s.identityMatricule,
+                  IdentityKind.cin => s.identityCin,
+                  null => s.cin,
+                },
+                value: user.identityDisplay,
               ),
               if (onEdit != null) ...[
                 const SizedBox(height: 8),

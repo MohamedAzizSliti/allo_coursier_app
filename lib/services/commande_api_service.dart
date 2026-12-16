@@ -1,3 +1,4 @@
+import '../domain/colis_payout.dart';
 import '../l10n/l10n.dart';
 import '../models/commande_model.dart';
 import '../models/driver_day_stats.dart';
@@ -208,6 +209,15 @@ class CommandeApiService {
     );
   }
 
+  static const _driverHomeShipments = [
+    'En route',
+    'Relivrer',
+    'Retour',
+    'En dépôt',
+    'Livré',
+    'Annuler',
+  ];
+
   /// Driver home and lists: parcels on the driver's vehicle (`GET /commandes`).
   /// South Tunisia runs last 2+ days, so En route / Relivrer / En dépôt are
   /// not limited to today's delivery date. Livré / Annuler stay a 14-day window.
@@ -220,14 +230,7 @@ class CommandeApiService {
       return _pageAssignedDriver(driver, shipment);
     }
     final chunks = await Future.wait([
-      for (final status in const [
-        'En route',
-        'Relivrer',
-        'Retour',
-        'En dépôt',
-        'Livré',
-        'Annuler',
-      ])
+      for (final status in _driverHomeShipments)
         _pageAssignedDriver(driver, status),
     ]);
     final byId = <String, CommandeModel>{};
@@ -237,6 +240,52 @@ class CommandeApiService {
       }
     }
     return byId.values.toList();
+  }
+
+  /// Lightweight home stats: one `pageSize: 1` count per status + Livré rows for earnings.
+  /// Avoids downloading every open-circuit page just to paint the dashboard.
+  Future<DriverDayStats> assignedHomeStats(UserModel driver) async {
+    if (!_hasAssignedVehicle(driver)) {
+      return const DriverDayStats(
+        rows: [],
+        inRoute: 0,
+        delivered: 0,
+        cancelled: 0,
+        redeliver: 0,
+        retour: 0,
+        earnings: 0,
+        total: 0,
+      );
+    }
+    final vehicleId = driver.vehicleId!.trim();
+    final countPages = await Future.wait([
+      for (final status in _driverHomeShipments)
+        listCommandesPage(
+          pageSize: 1,
+          shipment: status,
+          vehicleId: vehicleId,
+          deliveryFrom: _isClosedShipment(status) ? _daysAgo(14) : null,
+          deliveryTo: _isClosedShipment(status) ? _daysAhead(1) : null,
+        ),
+    ]);
+    final counts = <String, int>{
+      for (var i = 0; i < _driverHomeShipments.length; i++)
+        _driverHomeShipments[i]: countPages[i].total,
+    };
+    final livreRows = await _pageAssignedDriver(driver, 'Livré');
+    var earnings = 0.0;
+    for (final row in livreRows) {
+      earnings += orderNetCredit(row);
+    }
+    return DriverDayStats.fromCounts(
+      inRoute: counts['En route'] ?? 0,
+      delivered: counts['Livré'] ?? 0,
+      cancelled: counts['Annuler'] ?? 0,
+      redeliver: counts['Relivrer'] ?? 0,
+      retour: counts['Retour'] ?? 0,
+      enDepot: counts['En dépôt'] ?? 0,
+      earnings: (earnings * 1000).round() / 1000,
+    );
   }
 
   Future<List<CommandeModel>> _pageAssignedDriver(

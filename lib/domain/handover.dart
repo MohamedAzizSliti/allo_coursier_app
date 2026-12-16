@@ -1,9 +1,14 @@
 import '../models/commande_model.dart';
 
-/// Half the delivery fee, rounded to millimes, charged when a cancelled parcel is paid.
-double cancellationFee(num fraisLivraison) {
-  final frais = fraisLivraison.isFinite ? fraisLivraison.toDouble() : 0;
-  return (frais / 2 * 1000).round() / 1000;
+/// Fixed cancellation penalty charged to the expéditeur (DT).
+/// Matches web `CANCELLATION_FEE_DT`.
+const double kCancellationFeeDt = 2;
+
+/// Fixed fee when a cancelled parcel is settled — ignores delivery fee amount.
+double cancellationFee([num? fraisLivraison]) {
+  // Kept for call-site compatibility with web `cancellationFee(frais)`.
+  assert(fraisLivraison == null || fraisLivraison.isFinite);
+  return kCancellationFeeDt;
 }
 
 class HandoverTotals {
@@ -37,13 +42,12 @@ HandoverTotals paymentTotals(Iterable<CommandeModel> orders) {
   );
 }
 
-/// Unpaid delivered parcels and unpaid cancellations that still carry a fee.
+/// Unpaid delivered parcels and unpaid cancellations (fixed fee always applies).
 List<String> paymentOrderIds(Iterable<CommandeModel> orders) {
   return [
     for (final order in orders)
       if (!order.paid &&
-          (order.status == 'Livrer' ||
-              (order.status == 'Annuler' && cancellationFee(order.fraisLivraison) > 0)))
+          (order.status == 'Livrer' || order.status == 'Annuler'))
         order.id,
   ];
 }

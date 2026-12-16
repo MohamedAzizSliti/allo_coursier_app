@@ -1,3 +1,5 @@
+import '../domain/expediteur_identity.dart';
+
 /// Immutable user model matching the API schema.
 ///
 /// IDs are numeric strings (e.g. `"203"`). Extra GET keys are kept in [extra]
@@ -14,6 +16,8 @@ class UserModel {
   final String? gouvernorat;
   final String? company;
   final String? cin;
+  final IdentityKind? identityKind;
+  final String? identityValue;
   final String? createdAt;
   final double montantDisponible;
   /// Net already paid out to this expéditeur (from `GET /auth/me`).
@@ -37,6 +41,8 @@ class UserModel {
     this.gouvernorat,
     this.company,
     this.cin,
+    this.identityKind,
+    this.identityValue,
     this.createdAt,
     this.montantDisponible = 0,
     this.montantPaye = 0,
@@ -46,6 +52,21 @@ class UserModel {
     this.active = true,
     this.extra = const {},
   });
+
+  ExpediteurIdentity? get identity {
+    final kind = identityKind;
+    final value = identityValue?.trim();
+    if (kind == null || value == null || value.isEmpty) return null;
+    return ExpediteurIdentity(kind: kind, value: value);
+  }
+
+  /// Display line for profile cards (CIN or MF value).
+  String? get identityDisplay {
+    final current = identity;
+    if (current != null) return current.value;
+    if (!_blank(cin)) return cin!.trim();
+    return null;
+  }
 
   bool get banned => !active;
 
@@ -104,6 +125,11 @@ class UserModel {
       'societe',
       'cin',
       'matricule_fiscale',
+      'matricule_fiscal',
+      'identity_kind',
+      'identityKind',
+      'identity_value',
+      'identityValue',
       'created_at',
       'createdAt',
       'montant_disponible',
@@ -136,7 +162,9 @@ class UserModel {
       city: _read(json, ['city', 'ville']),
       gouvernorat: _read(json, ['gouvernorat', 'governorate']),
       company: _read(json, ['company', 'societe']),
-      cin: _read(json, ['cin', 'matricule_fiscale']),
+      cin: _read(json, ['cin', 'matricule_fiscale', 'matricule_fiscal']),
+      identityKind: _identityKindFromJson(json),
+      identityValue: _identityValueFromJson(json),
       createdAt: _read(json, ['created_at', 'createdAt']),
       montantDisponible: _num(json['montant_disponible']) ??
           _num(json['montantDisponible']) ??
@@ -151,6 +179,27 @@ class UserModel {
     );
   }
 
+  static IdentityKind? _identityKindFromJson(Map<String, dynamic> json) {
+    final kind = identityKindFromApi(
+      _read(json, ['identity_kind', 'identityKind']),
+    );
+    if (kind != null) return kind;
+    if (_read(json, ['matricule_fiscal', 'matricule_fiscale']) != null) {
+      return IdentityKind.matriculeFiscal;
+    }
+    final legacy = _read(json, ['cin']);
+    if (legacy == null) return null;
+    // Infer when API only exposes a legacy `cin` column.
+    if (RegExp(r'^\d{8}$').hasMatch(legacy)) return IdentityKind.cin;
+    return IdentityKind.matriculeFiscal;
+  }
+
+  static String? _identityValueFromJson(Map<String, dynamic> json) {
+    final explicit = _read(json, ['identity_value', 'identityValue']);
+    if (explicit != null) return explicit;
+    return _read(json, ['cin', 'matricule_fiscal', 'matricule_fiscale']);
+  }
+
   UserModel copyWith({
     String? phone,
     String? address,
@@ -158,6 +207,9 @@ class UserModel {
     String? gouvernorat,
     String? company,
     String? cin,
+    IdentityKind? identityKind,
+    String? identityValue,
+    bool clearIdentity = false,
     double? montantPaye,
     double? montantReste,
     bool? mustChangePassword,
@@ -175,6 +227,9 @@ class UserModel {
       gouvernorat: gouvernorat ?? this.gouvernorat,
       company: company ?? this.company,
       cin: cin ?? this.cin,
+      identityKind: clearIdentity ? null : (identityKind ?? this.identityKind),
+      identityValue:
+          clearIdentity ? null : (identityValue ?? this.identityValue),
       createdAt: createdAt,
       montantDisponible: montantDisponible,
       montantPaye: montantPaye ?? this.montantPaye,
@@ -206,6 +261,8 @@ class UserModel {
       gouvernorat: pickN(gouvernorat, other.gouvernorat),
       company: pickN(company, other.company),
       cin: pickN(cin, other.cin),
+      identityKind: identityKind ?? other.identityKind,
+      identityValue: pickN(identityValue, other.identityValue),
       createdAt: pickN(createdAt, other.createdAt),
       montantDisponible:
           montantDisponible != 0 ? montantDisponible : other.montantDisponible,
@@ -218,16 +275,29 @@ class UserModel {
     );
   }
 
-  Map<String, dynamic> toProfileBody() {
+  /// When [clearIdentity] is true, sends null identity fields so the API clears them.
+  Map<String, dynamic> toProfileBody({bool clearIdentity = false}) {
     final digits = _tunisianPhone(phone);
-    return {
+    final body = <String, dynamic>{
       if (digits != null) 'phone': digits,
       if (!_blank(address)) 'address': address!.trim(),
       if (!_blank(city)) 'city': city!.trim(),
       if (!_blank(gouvernorat)) 'gouvernorat': gouvernorat!.trim(),
       if (!_blank(company)) 'company': company!.trim(),
-      if (!_blank(cin)) 'cin': cin!.trim(),
     };
+    final kind = identityKind;
+    final value = identityValue?.trim() ?? '';
+    if (clearIdentity || (kind == null && _blank(identityValue) && _blank(cin))) {
+      body['identity_kind'] = null;
+      body['identity_value'] = null;
+    } else if (kind != null && value.isNotEmpty) {
+      body['identity_kind'] = kind.apiValue;
+      body['identity_value'] = value;
+    } else if (!_blank(cin)) {
+      // Legacy fallback when kind was never set.
+      body['cin'] = cin!.trim();
+    }
+    return body;
   }
 
   /// 8-digit Tunisian mobile (same rule as web `tunisianPhone`).

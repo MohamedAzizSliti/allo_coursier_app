@@ -10,9 +10,11 @@ import '../../widgets/lazy_indexed_stack.dart';
 import 'admin_activity_screen.dart';
 import 'admin_transactions_screen.dart';
 import 'commande_screen.dart';
+import 'commandes_list_screen.dart';
 import 'dashboard_screen.dart';
 import 'delivery_screen.dart';
 import 'payments_screen.dart';
+import 'qr_scanner_screen.dart';
 import 'reference_screen.dart';
 import 'users_list_screen.dart';
 import 'vehicles_list_screen.dart';
@@ -143,6 +145,7 @@ class _AgentDashboardState extends State<AgentDashboard> {
               ),
             ),
             const SizedBox(height: 8),
+            // Order matches web AdminShell (shells.tsx).
             _DrawerItem(
               icon: Icons.dashboard_rounded,
               title: s.dashboard,
@@ -153,29 +156,36 @@ class _AgentDashboardState extends State<AgentDashboard> {
             ),
             _DrawerItem(
               icon: Icons.inventory_2_rounded,
-              title: s.manageParcels,
+              title: s.orders,
               onTap: () {
                 Navigator.pop(context);
                 _onItemTapped(2);
               },
             ),
-            if (_isAdmin)
-              _DrawerItem(
-                icon: Icons.supervised_user_circle_rounded,
-                title: s.manageAgents,
-                onTap: () {
-                  Navigator.pop(context);
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => const UsersListScreen(role: 'agent'),
-                    ),
-                  );
-                },
-              ),
+            _DrawerItem(
+              icon: Icons.today_rounded,
+              title: s.parcelsToday,
+              onTap: () {
+                Navigator.pop(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const OrdersScreen(todayOnly: true),
+                  ),
+                );
+              },
+            ),
+            _DrawerItem(
+              icon: Icons.route_rounded,
+              title: s.circuit,
+              onTap: () {
+                Navigator.pop(context);
+                _onItemTapped(1);
+              },
+            ),
             _DrawerItem(
               icon: Icons.storefront_rounded,
-              title: s.roleSenders,
+              title: s.senders,
               onTap: () {
                 Navigator.pop(context);
                 Navigator.push(
@@ -188,8 +198,8 @@ class _AgentDashboardState extends State<AgentDashboard> {
               },
             ),
             _DrawerItem(
-              icon: Icons.person_rounded,
-              title: s.manageDrivers,
+              icon: Icons.two_wheeler_rounded,
+              title: s.drivers,
               onTap: () {
                 Navigator.pop(context);
                 Navigator.push(
@@ -201,28 +211,54 @@ class _AgentDashboardState extends State<AgentDashboard> {
                 );
               },
             ),
+            _DrawerItem(
+              icon: Icons.directions_car_rounded,
+              title: s.vehicles,
+              onTap: () {
+                Navigator.pop(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const VehiclesListScreen(),
+                  ),
+                );
+              },
+            ),
+            _DrawerItem(
+              icon: Icons.map_rounded,
+              title: s.referenceData,
+              onTap: () {
+                Navigator.pop(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const ReferenceScreen()),
+                );
+              },
+            ),
             if (_isAdmin) ...[
               _DrawerItem(
-                icon: Icons.directions_car_rounded,
-                title: s.vehicleFleet,
+                icon: Icons.history_rounded,
+                title: s.activity,
                 onTap: () {
                   Navigator.pop(context);
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (_) => const VehiclesListScreen(),
+                      builder: (_) => const AdminActivityScreen(),
                     ),
                   );
                 },
               ),
               _DrawerItem(
-                icon: Icons.payment_rounded,
-                title: s.paymentManagement,
+                icon: Icons.supervised_user_circle_rounded,
+                title: s.agents,
                 onTap: () {
                   Navigator.pop(context);
                   Navigator.push(
                     context,
-                    MaterialPageRoute(builder: (_) => const PaymentsScreen()),
+                    MaterialPageRoute(
+                      builder: (_) => const UsersListScreen(role: 'agent'),
+                    ),
                   );
                 },
               ),
@@ -240,28 +276,34 @@ class _AgentDashboardState extends State<AgentDashboard> {
                 },
               ),
               _DrawerItem(
-                icon: Icons.history_rounded,
-                title: s.activity,
+                icon: Icons.payment_rounded,
+                title: s.payments,
                 onTap: () {
                   Navigator.pop(context);
                   Navigator.push(
                     context,
-                    MaterialPageRoute(
-                      builder: (_) => const AdminActivityScreen(),
-                    ),
+                    MaterialPageRoute(builder: (_) => const PaymentsScreen()),
                   );
                 },
               ),
             ],
             _DrawerItem(
-              icon: Icons.map_rounded,
-              title: s.referenceData,
+              icon: Icons.qr_code_scanner_rounded,
+              title: s.scanQr,
               onTap: () {
                 Navigator.pop(context);
                 Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (_) => const ReferenceScreen()),
+                  MaterialPageRoute(builder: (_) => const QRScannerScreen()),
                 );
+              },
+            ),
+            _DrawerItem(
+              icon: Icons.notifications_rounded,
+              title: s.notifications,
+              onTap: () {
+                Navigator.pop(context);
+                _onItemTapped(3);
               },
             ),
             _DrawerItem(

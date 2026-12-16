@@ -37,4 +37,23 @@ void main() {
     expect(inbox.unread, 1);
     expect(inbox.items.first.id, '2');
   });
+
+  test('unchanged poll does not notify listeners', () async {
+    final api = createMockApi((options) {
+      return Response(
+        requestOptions: options,
+        statusCode: 200,
+        data: ok([note('1')]),
+      );
+    });
+    final inbox = NotificationInbox(service: NotificationApiService(api));
+    var notifications = 0;
+    inbox.addListener(() => notifications++);
+
+    await inbox.refresh(fresh: true);
+    expect(notifications, 1);
+
+    await inbox.refresh(fresh: false);
+    expect(notifications, 1);
+  });
 }

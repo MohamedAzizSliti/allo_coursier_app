@@ -1,7 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../l10n/l10n.dart';
-import '../../models/driver_day_stats.dart';
 import '../../models/user_model.dart';
 import '../../services/api_client.dart';
 import '../../services/auth_api_service.dart';
@@ -13,6 +14,7 @@ import '../../widgets/empty_state.dart';
 import '../../widgets/error_banner.dart';
 import '../../widgets/language_toggle.dart';
 import '../../widgets/lazy_indexed_stack.dart';
+import '../../widgets/live_notifications.dart';
 import '../notifications_screen.dart';
 import '../settings/settings_screen.dart';
 import 'CommandeListScreen.dart';
@@ -46,18 +48,9 @@ class _LivreurDashboardState extends State<LivreurDashboard> {
   @override
   void initState() {
     super.initState();
-    NotificationInbox.instance.addListener(_onInbox);
+    // One fresh badge load — no always-on poll for drivers (see LiveNotificationHost).
+    unawaited(NotificationInbox.instance.refresh(fresh: true));
     fetchCommandeStats();
-  }
-
-  @override
-  void dispose() {
-    NotificationInbox.instance.removeListener(_onInbox);
-    super.dispose();
-  }
-
-  void _onInbox() {
-    if (mounted) setState(() {});
   }
 
   Future<void> _refreshData() async {
@@ -118,9 +111,8 @@ class _LivreurDashboardState extends State<LivreurDashboard> {
         return;
       }
 
-      final rows = await _commandeService.listAssignedParcels(driver);
+      final stats = await _commandeService.assignedHomeStats(driver);
       if (!mounted) return;
-      final stats = DriverDayStats.fromRows(rows);
       final name = driver.name.trim().isNotEmpty
           ? driver.name.trim()
           : context.s.roleDriver;
@@ -194,7 +186,11 @@ class _LivreurDashboardState extends State<LivreurDashboard> {
       _openScanner();
       return;
     }
-    setState(() => _tab = index > 2 ? 3 : index);
+    final next = index > 2 ? 3 : index;
+    if (next == 3) {
+      unawaited(NotificationInbox.instance.refresh(fresh: true));
+    }
+    setState(() => _tab = next);
   }
 
   @override
@@ -260,41 +256,39 @@ class _LivreurDashboardState extends State<LivreurDashboard> {
           ),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab == 3 ? 3 : _tab,
-        onDestinationSelected: _onNavTap,
-        backgroundColor: Colors.white,
-        indicatorColor: AppColors.espresso.withValues(alpha: 0.12),
-        destinations: [
-          NavigationDestination(
-            icon: const Icon(Icons.home_outlined),
-            selectedIcon: const Icon(Icons.home),
-            label: s.homeTab,
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.route_outlined),
-            selectedIcon: const Icon(Icons.route),
-            label: s.coursesTab,
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.qr_code_scanner_outlined),
-            selectedIcon: const Icon(Icons.qr_code_scanner),
-            label: s.scannerTab,
-          ),
-          NavigationDestination(
-            icon: Badge(
-              isLabelVisible: NotificationInbox.instance.unread > 0,
-              label: Text('${NotificationInbox.instance.unread}'),
-              child: const Icon(Icons.notifications_outlined),
-            ),
-            selectedIcon: Badge(
-              isLabelVisible: NotificationInbox.instance.unread > 0,
-              label: Text('${NotificationInbox.instance.unread}'),
-              child: const Icon(Icons.notifications),
-            ),
-            label: s.notifications,
-          ),
-        ],
+      bottomNavigationBar: ListenableBuilder(
+        listenable: NotificationInbox.instance,
+        builder: (context, _) {
+          final unread = NotificationInbox.instance.unread;
+          return NavigationBar(
+            selectedIndex: _tab == 3 ? 3 : _tab,
+            onDestinationSelected: _onNavTap,
+            backgroundColor: Colors.white,
+            indicatorColor: AppColors.espresso.withValues(alpha: 0.12),
+            destinations: [
+              NavigationDestination(
+                icon: const Icon(Icons.home_outlined),
+                selectedIcon: const Icon(Icons.home),
+                label: s.homeTab,
+              ),
+              NavigationDestination(
+                icon: const Icon(Icons.route_outlined),
+                selectedIcon: const Icon(Icons.route),
+                label: s.coursesTab,
+              ),
+              NavigationDestination(
+                icon: const Icon(Icons.qr_code_scanner_outlined),
+                selectedIcon: const Icon(Icons.qr_code_scanner),
+                label: s.scannerTab,
+              ),
+              NavigationDestination(
+                icon: NotificationBell(unread: unread, outlined: true),
+                selectedIcon: NotificationBell(unread: unread),
+                label: s.notifications,
+              ),
+            ],
+          );
+        },
       ),
     );
   }

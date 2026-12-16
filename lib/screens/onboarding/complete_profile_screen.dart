@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../domain/expediteur_identity.dart';
 import '../../l10n/l10n.dart';
 import '../../models/user_model.dart';
 import '../../services/auth_api_service.dart';
@@ -33,6 +34,7 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
 
   UserModel? _user;
   PickedVille? _pickedPlace;
+  IdentityKind? _identityKind;
   bool _loading = true;
   bool _saving = false;
   bool _obscureCurrent = true;
@@ -63,9 +65,10 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
     _phone.text = user.phone ?? '';
     _address.text = user.address ?? '';
     _company.text = user.company ?? '';
-    _cin.text = user.cin ?? '';
+    _cin.text = user.identityValue ?? user.cin ?? '';
     setState(() {
       _user = user;
+      _identityKind = user.identityKind;
       _loading = false;
       _error = null;
     });
@@ -177,15 +180,44 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
       );
       return;
     }
-    setState(() => _saving = true);
-    final filled = _user!.copyWith(
-      phone: phoneBody['phone'] as String,
-      address: _address.text.trim(),
-      city: place.ville,
-      gouvernorat: place.gouvernorat,
-      company: _company.text.trim(),
-      cin: _cin.text.trim(),
+    final identityParsed = parseExpediteurIdentity(
+      kind: _identityKind?.apiValue,
+      value: _identityKind == null ? '' : _cin.text,
     );
+    if (!identityParsed.ok) {
+      final issue = identityParsed.issues.first;
+      final message = switch (issue.message) {
+        'Choisissez CIN ou matricule fiscal' => context.s.identityChooseKind,
+        'CIN invalide (8 chiffres)' => context.s.identityCinInvalid,
+        'Matricule fiscal invalide' => context.s.identityMatriculeInvalid,
+        'Le numéro est obligatoire' => context.s.identityValueRequired,
+        _ => issue.message,
+      };
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      return;
+    }
+    setState(() => _saving = true);
+    final identity = identityParsed.identity;
+    final filled = identity == null
+        ? _user!.copyWith(
+            phone: phoneBody['phone'] as String,
+            address: _address.text.trim(),
+            city: place.ville,
+            gouvernorat: place.gouvernorat,
+            company: _company.text.trim(),
+            clearIdentity: true,
+            cin: '',
+          )
+        : _user!.copyWith(
+            phone: phoneBody['phone'] as String,
+            address: _address.text.trim(),
+            city: place.ville,
+            gouvernorat: place.gouvernorat,
+            company: _company.text.trim(),
+            identityKind: identity.kind,
+            identityValue: identity.value,
+            cin: identity.value,
+          );
     try {
       await OnboardingController.instance.saveOverlay(filled);
       SessionController.instance.rememberProfile(filled);
@@ -345,11 +377,41 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
                               s.company,
                               Icons.storefront_outlined,
                             ),
-                            _field(
-                              _cin,
-                              s.cin,
-                              Icons.badge_outlined,
+                            DropdownButtonFormField<IdentityKind?>(
+                              // ignore: deprecated_member_use
+                              value: _identityKind,
+                              decoration: InputDecoration(
+                                labelText: s.identityKind,
+                                prefixIcon: const Icon(Icons.badge_outlined),
+                              ),
+                              items: [
+                                DropdownMenuItem(
+                                  value: null,
+                                  child: Text(s.identityNone),
+                                ),
+                                DropdownMenuItem(
+                                  value: IdentityKind.cin,
+                                  child: Text(s.identityCin),
+                                ),
+                                DropdownMenuItem(
+                                  value: IdentityKind.matriculeFiscal,
+                                  child: Text(s.identityMatricule),
+                                ),
+                              ],
+                              onChanged: (value) => setState(() {
+                                _identityKind = value;
+                                if (value == null) _cin.clear();
+                              }),
                             ),
+                            if (_identityKind != null) ...[
+                              const SizedBox(height: 12),
+                              _field(
+                                _cin,
+                                s.identityValue,
+                                Icons.numbers_outlined,
+                                requiredField: true,
+                              ),
+                            ],
                           ],
                         ),
                       ),
