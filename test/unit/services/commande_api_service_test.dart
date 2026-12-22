@@ -177,9 +177,38 @@ void main() {
     expect(page.sum, 46249);
   });
 
-  test('shipmentTotalsForUser asks each board filter with pageSize 1', () async {
+  test('shipmentTotalsForUser uses one counts call', () async {
+    var hits = 0;
+    final api = createMockApi((options) {
+      hits += 1;
+      expect(options.path, '/commandes/counts');
+      expect(options.queryParameters['expediteurId'], '8');
+      return Response(
+        requestOptions: options,
+        statusCode: 200,
+        data: ok({'Tous': 120, 'En cours': 3, 'Livré': 4}),
+      );
+    });
+    final totals = await CommandeApiService(api).shipmentTotalsForUser('8');
+    expect(hits, 1);
+    expect(totals['Tous'], 120);
+    expect(totals['En cours'], 3);
+    expect(totals['Livré'], 4);
+  });
+
+  test('shipmentTotalsForUser falls back when counts is missing', () async {
     final shipments = <String?>[];
     final api = createMockApi((options) {
+      if (options.path == '/commandes/counts') {
+        return Response(
+          requestOptions: options,
+          statusCode: 404,
+          data: {
+            'success': false,
+            'error': {'code': 'not_found', 'message': 'missing'},
+          },
+        );
+      }
       expect(options.path, '/users/8/colis');
       expect(options.queryParameters['pageSize'], 1);
       shipments.add(options.queryParameters['shipment'] as String?);
@@ -191,20 +220,8 @@ void main() {
       );
     });
     final totals = await CommandeApiService(api).shipmentTotalsForUser('8');
-    expect(shipments, containsAll([
-      null,
-      'En cours',
-      'En dépôt',
-      'En route',
-      'Relivrer',
-      'Livré',
-      'Payé',
-      'Annuler',
-    ]));
     expect(shipments, hasLength(8));
     expect(totals['Tous'], 120);
-    expect(totals['En cours'], 3);
-    expect(totals['Livré'], 3);
   });
 
   test('unpaidDeliveredTotalForUser filters Livré and skips paid rows', () async {

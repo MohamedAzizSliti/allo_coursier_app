@@ -68,6 +68,7 @@ class _AddOrderScreenState extends State<AddOrderScreen> {
   int _villePickerEpoch = 0;
   DateTime? _deliveryDate;
   bool _isSubmitting = false;
+  String? _createRequestId;
   final List<_ProductLine> _lines = [_ProductLine()];
 
   List<UserModel> _senders = [];
@@ -157,6 +158,7 @@ class _AddOrderScreenState extends State<AddOrderScreen> {
   }
 
   Future<void> _addOrder() async {
+    if (_isSubmitting) return;
     if (!_formKey.currentState!.validate()) return;
     final place = _pickedPlace;
     if (place == null) {
@@ -166,7 +168,10 @@ class _AddOrderScreenState extends State<AddOrderScreen> {
       return;
     }
 
-    setState(() => _isSubmitting = true);
+    _isSubmitting = true;
+    setState(() {});
+    _createRequestId ??=
+        '${DateTime.now().microsecondsSinceEpoch}-${identityHashCode(this)}';
 
     try {
       final userId = widget.staffMode
@@ -213,6 +218,7 @@ class _AddOrderScreenState extends State<AddOrderScreen> {
         villeId: place.villeId,
         deliveryDate: DateFormat('yyyy-MM-dd').format(_deliveryDate!),
       );
+      body['client_request_id'] = _createRequestId;
       if ((body['produit_list'] as List).isEmpty ||
           (body['produit_nom'] as String).isEmpty) {
         if (!mounted) return;
@@ -223,6 +229,7 @@ class _AddOrderScreenState extends State<AddOrderScreen> {
       }
 
       final created = await _commandeService.createCommande(body);
+      _createRequestId = null;
 
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

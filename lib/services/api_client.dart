@@ -329,6 +329,7 @@ class AlloApi {
     String path, {
     Object? data,
     Map<String, dynamic>? query,
+    Duration? receiveTimeout,
   }) async {
     try {
       Future<Response<dynamic>> request() {
@@ -336,7 +337,7 @@ class AlloApi {
           path,
           data: data,
           queryParameters: query,
-          options: Options(method: method),
+          options: Options(method: method, receiveTimeout: receiveTimeout),
         );
       }
 
@@ -485,8 +486,17 @@ class AlloApi {
     return page;
   }
 
-  Future<Map<String, dynamic>> post(String path, [Map<String, dynamic>? body]) async {
-    final res = await _send('POST', path, data: body ?? {});
+  Future<Map<String, dynamic>> post(
+    String path, [
+    Map<String, dynamic>? body,
+    Duration? receiveTimeout,
+  ]) async {
+    final res = await _send(
+      'POST',
+      path,
+      data: body ?? {},
+      receiveTimeout: receiveTimeout,
+    );
     invalidateGetCache(_mutationCachePrefixes(path));
     return unwrapEnvelope(res.data);
   }

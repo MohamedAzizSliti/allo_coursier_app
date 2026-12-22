@@ -94,6 +94,18 @@ class CommandeApiService {
   ];
 
   Future<Map<String, int>> shipmentTotalsForUser(String userId) async {
+    try {
+      final data = await _api.get('/commandes/counts', {'expediteurId': userId});
+      final counts = <String, int>{};
+      for (final entry in data.entries) {
+        final value = entry.value;
+        if (value is num) counts[entry.key] = value.toInt();
+      }
+      if (counts.isNotEmpty) return counts;
+    } on AlloException catch (e) {
+      if (e.isUnauthorized) rethrow;
+    } catch (_) {}
+
     const labels = ['Tous', ...shipmentStatFilters];
     final pages = await Future.wait([
       for (final label in labels)
@@ -332,7 +344,12 @@ class CommandeApiService {
   }
 
   Future<CommandeModel> createCommande(Map<String, dynamic> body) async {
-    final data = await _api.post('/commandes', body);
+    // Create can be slow under load; a short timeout makes the user tap again.
+    final data = await _api.post(
+      '/commandes',
+      body,
+      const Duration(seconds: 30),
+    );
     return CommandeModel.fromJson(data);
   }
 
