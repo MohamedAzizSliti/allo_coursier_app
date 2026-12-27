@@ -357,6 +357,9 @@ class AppStrings {
   String get editOrder => _t('تعديل الطلب', 'Modifier la commande');
   String get saveChanges => _t('حفظ التعديلات', 'Enregistrer les modifications');
   String get cancelOrder => _t('إلغاء الطلب', 'Annuler la commande');
+  String get deleteOrderAction => _t('حذف الطلب', 'Supprimer la commande');
+  String get orderDeletedSuccess =>
+      _t('تم حذف الطلب', 'Commande supprimée');
   String get cancelOrderConfirmTitle =>
       _t('إلغاء هذا الطلب؟', 'Annuler cette commande ?');
   String get cancelOrderConfirmBody => _t(

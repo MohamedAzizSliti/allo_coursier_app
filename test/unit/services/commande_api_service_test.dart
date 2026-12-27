@@ -177,6 +177,44 @@ void main() {
     expect(page.sum, 46249);
   });
 
+  test('listCommandesForUserPage sends shipment and dates', () async {
+    final api = createMockApi((options) {
+      expect(options.path, '/users/203/colis');
+      expect(options.queryParameters['shipment'], 'En cours');
+      expect(options.queryParameters['deliveryFrom'], '2026-12-01');
+      expect(options.queryParameters['deliveryTo'], '2026-12-31');
+      return Response(
+        requestOptions: options,
+        statusCode: 200,
+        data: ok({
+          'rows': [colis()],
+          'total': 1,
+          'sum': 10,
+        }),
+      );
+    });
+    final page = await CommandeApiService(api).listCommandesForUserPage(
+      '203',
+      shipment: 'En cours',
+      deliveryFrom: '2026-12-01',
+      deliveryTo: '2026-12-31',
+    );
+    expect(page.total, 1);
+    expect(page.sum, 10);
+  });
+
+  test('listCommandesForUserPage maps Livrer to Livré', () async {
+    final api = createMockApi((options) {
+      expect(options.queryParameters['shipment'], 'Livré');
+      return Response(
+        requestOptions: options,
+        statusCode: 200,
+        data: ok({'rows': [], 'total': 0, 'sum': 0}),
+      );
+    });
+    await CommandeApiService(api).listCommandesForUserPage('203', shipment: 'Livrer');
+  });
+
   test('shipmentTotalsForUser uses one counts call', () async {
     var hits = 0;
     final api = createMockApi((options) {

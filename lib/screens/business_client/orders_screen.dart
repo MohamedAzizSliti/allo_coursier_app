@@ -16,14 +16,18 @@ import '../../widgets/paged_scroll.dart';
 import 'order_details_screen.dart';
 
 class OrdersScreen extends StatefulWidget {
-  const OrdersScreen({super.key});
+  const OrdersScreen({super.key, this.commandeService, this.userId});
+
+  final CommandeApiService? commandeService;
+  final String? userId;
 
   @override
   State<OrdersScreen> createState() => _OrdersScreenState();
 }
 
 class _OrdersScreenState extends State<OrdersScreen> {
-  final CommandeApiService _commandeService = CommandeApiService();
+  late final CommandeApiService _commandeService =
+      widget.commandeService ?? CommandeApiService();
   final _searchController = TextEditingController();
   final _scroll = ScrollController();
 
@@ -40,6 +44,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
   String _selectedStatus = 'Tous';
   DateTime? _from;
   DateTime? _to;
+  int _fetchGen = 0;
 
   final List<String> _statusList = [
     'Tous',
@@ -94,21 +99,22 @@ class _OrdersScreenState extends State<OrdersScreen> {
   }
 
   Future<void> _fetch({bool reset = false}) async {
+    final gen = reset ? ++_fetchGen : _fetchGen;
     if (reset) {
       setState(() {
         _page = 0;
         _error = null;
-        _loading = _commandes.isEmpty;
+        _loading = true;
         _selected.clear();
       });
     } else {
       setState(() => _loadingMore = true);
     }
     try {
-      var userId = SessionController.instance.user?.id;
+      var userId = widget.userId ?? SessionController.instance.user?.id;
       userId ??= await AlloApi.instance.getStoredUserId();
       if (userId == null || userId.isEmpty) {
-        if (mounted) {
+        if (mounted && gen == _fetchGen) {
           setState(() {
             _loading = false;
             _loadingMore = false;
@@ -121,8 +127,11 @@ class _OrdersScreenState extends State<OrdersScreen> {
         userId,
         page: reset ? 0 : _page,
         search: _searchController.text,
+        shipment: _shipmentQuery,
+        deliveryFrom: _from == null ? null : _ymd(_from!),
+        deliveryTo: _to == null ? null : _ymd(_to!),
       );
-      if (!mounted) return;
+      if (!mounted || gen != _fetchGen) return;
       setState(() {
         if (reset) {
           _commandes = page.rows;
@@ -142,14 +151,14 @@ class _OrdersScreenState extends State<OrdersScreen> {
         await SessionController.instance.signedOut();
         return;
       }
-      if (!mounted) return;
+      if (!mounted || gen != _fetchGen) return;
       setState(() {
         _loading = false;
         _loadingMore = false;
         _error = context.s.cannotLoadOrders;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || gen != _fetchGen) return;
       setState(() {
         _loading = false;
         _loadingMore = false;
@@ -178,6 +187,26 @@ class _OrdersScreenState extends State<OrdersScreen> {
           .add(const Duration(days: 1));
       _pruneSelectionTo(_filtered);
     });
+    await _fetch(reset: true);
+  }
+
+  String? get _shipmentQuery {
+    if (_selectedStatus == 'Tous' || _selectedStatus == 'Non payé') return null;
+    return _selectedStatus;
+  }
+
+  String _ymd(DateTime date) {
+    final month = date.month.toString().padLeft(2, '0');
+    final day = date.day.toString().padLeft(2, '0');
+    return '${date.year}-$month-$day';
+  }
+
+  int get _headerTotal =>
+      _selectedStatus == 'Non payé' ? _filtered.length : _total;
+
+  double? get _headerSum {
+    if (_selectedStatus != 'Non payé') return _sum;
+    return _filtered.fold<double>(0, (sum, row) => sum + row.produitPrixTotal);
   }
 
   Future<void> _monthlyInvoice() async {
@@ -259,13 +288,14 @@ class _OrdersScreenState extends State<OrdersScreen> {
     }
   }
 
-  void _viewOrderDetails(CommandeModel commande) {
-    Navigator.push(
+  Future<void> _viewOrderDetails(CommandeModel commande) async {
+    await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) => OrderDetailsScreen(orderId: commande.id),
       ),
     );
+    if (mounted) await _fetch(reset: true);
   }
 
   @override
@@ -273,6 +303,8 @@ class _OrdersScreenState extends State<OrdersScreen> {
     final s = context.s;
     final rows = _filtered;
     final printable = _ordersForPrint(rows);
+    final headerTotal = _headerTotal;
+    final headerSum = _headerSum;
     return Scaffold(
       body: Column(
         children: [
@@ -309,11 +341,14 @@ class _OrdersScreenState extends State<OrdersScreen> {
                 if (_from != null || _to != null)
                   IconButton(
                     tooltip: s.cancel,
-                    onPressed: () => setState(() {
-                      _from = null;
-                      _to = null;
-                      _pruneSelectionTo(_filtered);
-                    }),
+                    onPressed: () {
+                      setState(() {
+                        _from = null;
+                        _to = null;
+                        _pruneSelectionTo(_filtered);
+                      });
+                      _fetch(reset: true);
+                    },
                     icon: const Icon(Icons.clear),
                   ),
               ],
@@ -323,25 +358,28 @@ class _OrdersScreenState extends State<OrdersScreen> {
             values: _statusList,
             selected: _selectedStatus,
             labelOf: (status) => statusLabel(status, s),
-            onSelected: (value) => setState(() {
-              _selectedStatus = value;
-              _pruneSelectionTo(_filtered);
-            }),
+            onSelected: (value) {
+              setState(() {
+                _selectedStatus = value;
+                _pruneSelectionTo(_filtered);
+              });
+              _fetch(reset: true);
+            },
           ),
           if (_loading && _commandes.isNotEmpty)
             const LinearProgressIndicator(minHeight: 2),
-          if (_total > 0)
+          if (headerTotal > 0)
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
               child: Row(
                 children: [
                   Expanded(
                     child: Text(
-                      _sum == null
-                          ? s.orderCount(_total)
+                      headerSum == null
+                          ? s.orderCount(headerTotal)
                           : s.orderCountWithSum(
-                              _total,
-                              _sum!.toStringAsFixed(2),
+                              headerTotal,
+                              headerSum.toStringAsFixed(2),
                             ),
                     ),
                   ),

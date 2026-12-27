@@ -127,6 +127,10 @@ void main() {
       svc.canReassignDelivery(ParcelStatus.enDepot, OfficeRole.deliveryPerson),
       isFalse,
     );
+    expect(svc.canStaffDelete(ParcelStatus.enCours, OfficeRole.admin), isTrue);
+    expect(svc.canStaffDelete(ParcelStatus.enCours, OfficeRole.agent), isTrue);
+    expect(svc.canStaffDelete(ParcelStatus.enDepot, OfficeRole.admin), isFalse);
+    expect(svc.canStaffDelete(ParcelStatus.enCours, OfficeRole.deliveryPerson), isFalse);
     expect(svc.canStaffCancel(ParcelStatus.enCours, OfficeRole.admin), isTrue);
     expect(svc.canStaffCancel(ParcelStatus.enDepot, OfficeRole.agent), isTrue);
     expect(svc.canStaffCancel(ParcelStatus.enRoute, OfficeRole.admin), isFalse);

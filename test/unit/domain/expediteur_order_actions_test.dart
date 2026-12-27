@@ -40,4 +40,38 @@ void main() {
   test('blocks edit for another expéditeur', () {
     expect(expediteurCanEditOrder(_order(), userId: 'other'), isFalse);
   });
+
+  test('blocks actions when the session user is missing', () {
+    expect(expediteurCanEditOrder(_order()), isFalse);
+    expect(expediteurCanDeleteOrder(_order()), isFalse);
+    expect(
+      expediteurCanCancelOrder(_order(status: 'En dépôt'), userId: ''),
+      isFalse,
+    );
+  });
+
+  test('allows delete only while En cours for the owner', () {
+    expect(expediteurCanDeleteOrder(_order(), userId: 'u-exp'), isTrue);
+    expect(
+      expediteurCanDeleteOrder(_order(status: 'En dépôt'), userId: 'u-exp'),
+      isFalse,
+    );
+    expect(
+      expediteurCanDeleteOrder(_order(status: 'En route'), userId: 'u-exp'),
+      isFalse,
+    );
+    expect(expediteurCanDeleteOrder(_order(), userId: 'other'), isFalse);
+  });
+
+  test('allows cancel only while En dépôt for the owner', () {
+    expect(
+      expediteurCanCancelOrder(_order(status: 'En dépôt'), userId: 'u-exp'),
+      isTrue,
+    );
+    expect(expediteurCanCancelOrder(_order(), userId: 'u-exp'), isFalse);
+    expect(
+      expediteurCanCancelOrder(_order(status: 'En route'), userId: 'u-exp'),
+      isFalse,
+    );
+  });
 }

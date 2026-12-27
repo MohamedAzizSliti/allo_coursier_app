@@ -443,6 +443,13 @@ class _CommandeDetailsScreenState extends State<CommandeDetailsScreen> {
   }
 
   Future<void> _delete() async {
+    final commande = _commande;
+    final status = parseParcelStatus(commande?.status);
+    if (commande == null ||
+        status == null ||
+        !_transitions.canStaffDelete(status, _role)) {
+      return;
+    }
     final go = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -496,7 +503,9 @@ class _CommandeDetailsScreenState extends State<CommandeDetailsScreen> {
               icon: const Icon(Icons.print_outlined),
               onPressed: _busy ? null : () => showPdfPreview(commande),
             ),
-          if (commande != null && _transitions.canDeleteCommande(_role))
+          if (commande != null &&
+              status != null &&
+              _transitions.canStaffDelete(status, _role))
             IconButton(
               icon: const Icon(Icons.delete_outline),
               onPressed: _busy ? null : _delete,
@@ -734,6 +743,21 @@ class _CommandeDetailsScreenState extends State<CommandeDetailsScreen> {
                           ),
                           icon: const Icon(Icons.block),
                           label: Text(s.cancelOrder),
+                        ),
+                      ),
+                    ],
+                    if (status != null &&
+                        _transitions.canStaffDelete(status, _role)) ...[
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          onPressed: _busy ? null : _delete,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.error,
+                          ),
+                          icon: const Icon(Icons.delete_outline),
+                          label: Text(s.deleteOrderAction),
                         ),
                       ),
                     ],

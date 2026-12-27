@@ -1,5 +1,5 @@
 import '../domain/colis_payout.dart';
-import 'parcel_status.dart';
+
 
 /// Immutable commande model matching the API's FLAT field schema.
 ///

@@ -86,6 +86,12 @@ class ParcelTransitionService {
     return role == OfficeRole.admin || role == OfficeRole.agent;
   }
 
+  /// Admin/agent may delete an expediteur colis while it is still En cours.
+  bool canStaffDelete(ParcelStatus status, OfficeRole role) {
+    if (role != OfficeRole.admin && role != OfficeRole.agent) return false;
+    return status == ParcelStatus.enCours;
+  }
+
   bool canReassignDelivery(ParcelStatus status, OfficeRole role) {
     if (role != OfficeRole.admin && role != OfficeRole.agent) return false;
     switch (status) {

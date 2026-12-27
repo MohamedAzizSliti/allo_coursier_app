@@ -43,6 +43,20 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
     return expediteurCanEditOrder(order, userId: userId);
   }
 
+  bool get _canDelete {
+    final order = _commande;
+    if (order == null) return false;
+    final userId = SessionController.instance.user?.id;
+    return expediteurCanDeleteOrder(order, userId: userId);
+  }
+
+  bool get _canCancel {
+    final order = _commande;
+    if (order == null) return false;
+    final userId = SessionController.instance.user?.id;
+    return expediteurCanCancelOrder(order, userId: userId);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -186,10 +200,56 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
     }
   }
 
+  Future<void> _deleteOrder() async {
+    final order = _commande;
+    final s = context.s;
+    if (order == null || !_canDelete) return;
+
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(s.deleteOrder),
+        content: Text(s.deleteForever),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(s.cancel),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red.shade700),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(s.delete),
+          ),
+        ],
+      ),
+    );
+    if (go != true || !mounted) return;
+
+    setState(() => _busy = true);
+    try {
+      await _commandeService.deleteCommande(order.id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(s.orderDeletedSuccess)),
+      );
+      Navigator.pop(context, true);
+    } on AlloException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(s.updateError)),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _cancelOrder() async {
     final order = _commande;
     final s = context.s;
-    if (order == null || !_editable) return;
+    if (order == null || !_canCancel) return;
 
     final go = await showDialog<bool>(
       context: context,
@@ -516,6 +576,20 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                                 icon: const Icon(Icons.edit_outlined),
                                 label: Text(s.editOrder),
                               ),
+                          ],
+                          if (_canDelete) ...[
+                            const SizedBox(height: 10),
+                            FilledButton.icon(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: Colors.red.shade700,
+                              ),
+                              onPressed:
+                                  _busy || _editing ? null : _deleteOrder,
+                              icon: const Icon(Icons.delete_outline),
+                              label: Text(s.deleteOrderAction),
+                            ),
+                          ],
+                          if (_canCancel) ...[
                             const SizedBox(height: 10),
                             FilledButton.icon(
                               style: FilledButton.styleFrom(

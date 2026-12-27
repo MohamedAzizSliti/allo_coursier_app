@@ -126,6 +126,8 @@ class CommandeApiService {
     int pageSize = defaultPageSize,
     String? search,
     String? shipment,
+    String? deliveryFrom,
+    String? deliveryTo,
   }) async {
     final size = pageSize.clamp(1, maxPageSize);
     final query = <String, dynamic>{
@@ -135,8 +137,17 @@ class CommandeApiService {
     if (search != null && search.trim().isNotEmpty) {
       query['search'] = search.trim();
     }
-    if (shipment != null && shipment.isNotEmpty && shipment != 'Tous') {
+    if (shipment != null &&
+        shipment.isNotEmpty &&
+        shipment != 'Tous' &&
+        shipment != 'Non payé') {
       query['shipment'] = shipmentBoardFilter(shipment);
+    }
+    if (deliveryFrom != null && deliveryFrom.isNotEmpty) {
+      query['deliveryFrom'] = deliveryFrom;
+    }
+    if (deliveryTo != null && deliveryTo.isNotEmpty) {
+      query['deliveryTo'] = deliveryTo;
     }
     return _toPage(await _api.getPage('/users/$userId/colis', query));
   }
