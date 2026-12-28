@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../../domain/client_phones.dart';
 import '../../domain/delivery_schedule.dart';
 import '../../domain/expediteur_order_actions.dart';
 import '../../l10n/l10n.dart';
@@ -16,15 +17,21 @@ import '../../widgets/ville_picker.dart';
 
 class OrderDetailsScreen extends StatefulWidget {
   final String orderId;
+  final CommandeApiService? commandeService;
 
-  const OrderDetailsScreen({required this.orderId, super.key});
+  const OrderDetailsScreen({
+    required this.orderId,
+    this.commandeService,
+    super.key,
+  });
 
   @override
   State<OrderDetailsScreen> createState() => _OrderDetailsScreenState();
 }
 
 class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
-  final CommandeApiService _commandeService = CommandeApiService();
+  late final CommandeApiService _commandeService =
+      widget.commandeService ?? CommandeApiService();
   final _phoneController = TextEditingController();
   final _addressController = TextEditingController();
 
@@ -147,7 +154,15 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
     final order = _commande;
     final place = _place;
     final s = context.s;
-    if (order == null || !_editable || place == null) return;
+    if (order == null || !_editable) return;
+    if (place == null ||
+        place.ville.trim().isEmpty ||
+        place.gouvernorat.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(s.villeRequired)),
+      );
+      return;
+    }
 
     final phone = _phoneController.text.trim();
     final address = _addressController.text.trim();
@@ -295,9 +310,17 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
     }
   }
 
-  bool _isValidPhone(String value) {
-    final compact = value.replaceAll(RegExp(r'\s'), '');
-    return RegExp(r'^\+?[\d]{8,15}$').hasMatch(compact);
+  bool _isValidPhone(String value) => isClientPhoneOrPair(value);
+
+  double? _productsAmount(CommandeModel order) {
+    if (order.produitList.isEmpty) return null;
+    var total = 0.0;
+    for (final line in order.produitList) {
+      final quantity = (line['quantity'] as num?)?.toDouble() ?? 0;
+      final price = (line['pricePerKilo'] as num?)?.toDouble() ?? 0;
+      total += quantity * price;
+    }
+    return total;
   }
 
   @override
@@ -355,7 +378,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                                     children: [
                                       TextField(
                                         controller: _phoneController,
-                                        keyboardType: TextInputType.phone,
+                                        keyboardType: TextInputType.text,
                                         decoration: InputDecoration(
                                           labelText: s.phone,
                                         ),
@@ -518,6 +541,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                           ParcelAmountsCard(
                             colisPrice: _commande!.produitPrixTotal,
                             deliveryFee: _commande!.fraisLivraison,
+                            productsAmount: _productsAmount(_commande!),
                           ),
                           const SizedBox(height: 14),
                           _SectionCard(

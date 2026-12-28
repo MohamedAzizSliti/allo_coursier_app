@@ -9,10 +9,12 @@ class ParcelAmountsCard extends StatelessWidget {
     required this.colisPrice,
     required this.deliveryFee,
     this.showDeliveryFee = true,
+    this.productsAmount,
   });
 
   final double colisPrice;
   final double deliveryFee;
+  final double? productsAmount;
 
   /// When false (expéditeur money view), only prix colis is shown.
   final bool showDeliveryFee;
@@ -27,6 +29,7 @@ class ParcelAmountsCard extends StatelessWidget {
         colisPrice: colisPrice,
         deliveryFee: deliveryFee,
         showDeliveryFee: showDeliveryFee,
+        productsAmount: productsAmount,
       ),
     );
   }
@@ -39,10 +42,12 @@ class ParcelAmountLines extends StatelessWidget {
     required this.deliveryFee,
     this.dense = false,
     this.showDeliveryFee = true,
+    this.productsAmount,
   });
 
   final double colisPrice;
   final double deliveryFee;
+  final double? productsAmount;
   final bool dense;
 
   /// Staff see fee breakdown; expéditeur sees COD only.
@@ -53,6 +58,8 @@ class ParcelAmountLines extends StatelessWidget {
 
   /// Products portion of the COD (fee taken out once).
   double get productsTotal {
+    final explicit = productsAmount;
+    if (explicit != null && explicit.isFinite) return explicit;
     final fee = deliveryFee.isFinite ? deliveryFee : 0.0;
     final cod = colisPrice.isFinite ? colisPrice : 0.0;
     final net = cod - fee;
@@ -76,7 +83,7 @@ class ParcelAmountLines extends StatelessWidget {
     return Column(
       children: [
         _AmountRow(
-          label: s.colisPrice,
+          label: productsAmount != null ? s.productsTotal : s.colisPrice,
           amount: s.amountTnd(productsTotal.toStringAsFixed(2)),
           dense: dense,
         ),

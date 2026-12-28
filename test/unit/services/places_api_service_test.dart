@@ -71,6 +71,42 @@ void main() {
     expect(page.rows.single.categoryId, '1');
   });
 
+  test('listAllVilles loads every place for a gouvernorat', () async {
+    var calls = 0;
+    final supabase = _mockSupabase((options) {
+      expect(options.path, '/ville');
+      expect(options.queryParameters['category_id'], 'eq.3740');
+      calls += 1;
+      final limit = options.queryParameters['limit'] as int;
+      expect(limit, 1000);
+      return Response(
+        requestOptions: options,
+        statusCode: 200,
+        headers: Headers.fromMap({
+          'content-range': ['0-127/128'],
+        }),
+        data: [
+          for (var i = 0; i < 128; i++)
+            {
+              'id': i + 1,
+              'name': 'Place ${i + 1}',
+              'category_id': 3740,
+              'secteurs_id': null,
+              'ordre': i + 1,
+            },
+        ],
+      );
+    });
+    final page = await PlacesApiService(supabase: supabase).listAllVilles(
+      categoryId: '3740',
+    );
+    expect(calls, 1);
+    expect(page.total, 128);
+    expect(page.rows, hasLength(128));
+    expect(page.rows.first.name, 'Place 1');
+    expect(page.rows.last.name, 'Place 128');
+  });
+
   test('saveSecteur posts then patches mobile API', () async {
     var calls = 0;
     final api = createMockApi((options) {

@@ -35,21 +35,22 @@ class VillePicker extends StatefulWidget {
     required this.value,
     required this.onChanged,
     this.errorText,
+    this.api,
   });
 
   final PickedVille? value;
   final ValueChanged<PickedVille?> onChanged;
   final String? errorText;
+  final PlacesApiService? api;
 
   @override
   State<VillePicker> createState() => _VillePickerState();
 }
 
 class _VillePickerState extends State<VillePicker> {
-  static const _maxOptions = 50;
-
-  final PlacesApiService _api = PlacesApiService();
+  late final PlacesApiService _api = widget.api ?? PlacesApiService();
   final _searchController = TextEditingController();
+  final _villeFocus = FocusNode();
 
   List<GouvernoratPlace> _gouvernorats = [];
   List<SecteurPlace> _secteurs = [];
@@ -60,8 +61,8 @@ class _VillePickerState extends State<VillePicker> {
   String? _categoryId;
   bool _loadingGov = true;
   bool _loadingVilles = false;
+  bool _listOpen = false;
   String? _loadError;
-  Timer? _debounce;
   int _villesRequestId = 0;
 
   @override
@@ -95,6 +96,7 @@ class _VillePickerState extends State<VillePicker> {
       setState(() {
         _picked = null;
         _searchController.clear();
+        _listOpen = false;
         if (_categoryId == prev.categoryId) {
           _categoryId = null;
           _villes = [];
@@ -108,7 +110,7 @@ class _VillePickerState extends State<VillePicker> {
         (next.categoryId != prev?.categoryId ||
             next.villeId != prev?.villeId ||
             next.categoryId != _categoryId ||
-            next.villeId != _picked?.id)) {
+            next.villeId != (_picked?.id ?? ''))) {
       _applyExternalValue(next);
     }
   }
@@ -128,6 +130,7 @@ class _VillePickerState extends State<VillePicker> {
           categoryId: place.categoryId,
         );
         _searchController.text = place.ville;
+        _listOpen = false;
       }
     });
     if (!_loadingGov && _categoryId != null && _categoryId!.isNotEmpty) {
@@ -137,8 +140,8 @@ class _VillePickerState extends State<VillePicker> {
 
   @override
   void dispose() {
-    _debounce?.cancel();
     _searchController.dispose();
+    _villeFocus.dispose();
     super.dispose();
   }
 
@@ -190,11 +193,7 @@ class _VillePickerState extends State<VillePicker> {
     final requestId = ++_villesRequestId;
     setState(() => _loadingVilles = true);
     try {
-      final page = await _api.listVilles(
-        categoryId: categoryId,
-        search: _searchController.text,
-        pageSize: _maxOptions,
-      );
+      final page = await _api.listAllVilles(categoryId: categoryId);
       if (!mounted) return;
       if (requestId != _villesRequestId) return;
       if (categoryId != _categoryId) {
@@ -205,6 +204,7 @@ class _VillePickerState extends State<VillePicker> {
         _villes = page.rows;
         _villeTotal = page.total;
         _loadingVilles = false;
+        _loadError = null;
       });
     } catch (_) {
       if (!mounted || requestId != _villesRequestId) return;
@@ -217,11 +217,19 @@ class _VillePickerState extends State<VillePicker> {
     }
   }
 
-  List<VillePlace> get _options {
-    final picked = _picked;
-    if (picked == null) return _villes;
-    if (_villes.any((v) => v.id == picked.id)) return _villes;
-    return [picked, ..._villes];
+  String get _filterQuery {
+    final text = _searchController.text.trim();
+    if (_picked != null && text == _picked!.name) return '';
+    return text.toLowerCase();
+  }
+
+  List<VillePlace> get _filtered {
+    final q = _filterQuery;
+    if (q.isEmpty) return _villes;
+    return [
+      for (final ville in _villes)
+        if (ville.name.toLowerCase().contains(q)) ville,
+    ];
   }
 
   void _onCategoryChanged(String? id) {
@@ -231,30 +239,44 @@ class _VillePickerState extends State<VillePicker> {
       _searchController.clear();
       _villes = [];
       _villeTotal = 0;
+      _loadError = null;
+      _listOpen = false;
     });
     widget.onChanged(null);
     if (id != null && id.isNotEmpty) _loadVilles();
   }
 
-  void _onSearchChanged(String _) {
-    _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 250), _loadVilles);
+  PickedVille? _categoryOnlyPlace() {
+    final category = _gouvernorats.where((g) => g.id == _categoryId).firstOrNull;
+    if (category == null) return null;
+    return PickedVille(
+      categoryId: category.id,
+      villeId: '',
+      gouvernorat: category.label,
+      ville: '',
+      tarif: category.tarif,
+      weekdays: List<int>.from(category.weekdays),
+    );
   }
 
-  void _onVilleChanged(String? villeId) {
-    if (villeId == null || villeId.isEmpty) {
-      setState(() => _picked = null);
-      widget.onChanged(null);
-      return;
-    }
-    final ville = _options.where((v) => v.id == villeId).firstOrNull;
+  void _onVilleTyped(String text) {
+    final hadPick = _picked != null && text.trim() != _picked!.name;
+    setState(() {
+      _listOpen = true;
+      if (hadPick) _picked = null;
+    });
+    if (hadPick) widget.onChanged(_categoryOnlyPlace());
+  }
+
+  void _pickVille(VillePlace ville) {
     final category = _gouvernorats.where((g) => g.id == _categoryId).firstOrNull;
-    if (ville == null || category == null) {
-      setState(() => _picked = null);
-      widget.onChanged(null);
-      return;
-    }
-    setState(() => _picked = ville);
+    if (category == null) return;
+    setState(() {
+      _picked = ville;
+      _searchController.text = ville.name;
+      _listOpen = false;
+    });
+    _villeFocus.unfocus();
     widget.onChanged(
       PickedVille(
         categoryId: category.id,
@@ -322,47 +344,80 @@ class _VillePickerState extends State<VillePicker> {
               : null,
         ),
         const SizedBox(height: 12),
-        TextField(
-          controller: _searchController,
-          enabled: _categoryId != null && _categoryId!.isNotEmpty,
-          decoration: InputDecoration(
-            hintText: s.searchVilleHint,
-            prefixIcon: const Icon(Icons.search),
+        TapRegion(
+          onTapOutside: (_) {
+            if (_listOpen) setState(() => _listOpen = false);
+          },
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextFormField(
+                controller: _searchController,
+                focusNode: _villeFocus,
+                enabled: _categoryId != null && _categoryId!.isNotEmpty,
+                scrollPadding: const EdgeInsets.only(bottom: 260),
+                decoration: InputDecoration(
+                  labelText: s.city,
+                  hintText: _categoryId == null || _categoryId!.isEmpty
+                      ? s.chooseGovernorateFirst
+                      : s.searchVilleHint,
+                  prefixIcon: const Icon(Icons.location_city_outlined),
+                  errorText: widget.errorText,
+                ),
+                onTap: () => setState(() => _listOpen = true),
+                onChanged: _onVilleTyped,
+                validator: (_) =>
+                    widget.value == null || widget.value!.villeId.isEmpty
+                        ? (widget.errorText ?? s.villeRequired)
+                        : null,
+              ),
+              if (_listOpen && _categoryId != null && _categoryId!.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 240),
+                  child: Material(
+                    color: Theme.of(context).colorScheme.surface,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: BorderSide(color: Colors.grey.shade300),
+                    ),
+                    child: _loadingVilles
+                        ? Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Text(s.loading),
+                          )
+                        : _filtered.isEmpty
+                            ? Padding(
+                                padding: const EdgeInsets.all(12),
+                                child: Text(s.noVilles),
+                              )
+                            : ListView.builder(
+                                shrinkWrap: true,
+                                itemCount: _filtered.length,
+                                itemBuilder: (context, index) {
+                                  final ville = _filtered[index];
+                                  return ListTile(
+                                    dense: true,
+                                    title: Text(ville.name),
+                                    selected: ville.id == _picked?.id,
+                                    onTap: () => _pickVille(ville),
+                                  );
+                                },
+                              ),
+                  ),
+                ),
+              ],
+            ],
           ),
-          onChanged: _onSearchChanged,
-        ),
-        const SizedBox(height: 12),
-        DropdownButtonFormField<String>(
-          key: ValueKey('ville-${widget.value?.villeId}-$_loadingVilles'),
-          isExpanded: true,
-          initialValue: (widget.value?.villeId.isNotEmpty ?? false)
-              ? widget.value!.villeId
-              : (_picked?.id),
-          hint: Text(
-            _categoryId == null || _categoryId!.isEmpty
-                ? s.chooseGovernorateFirst
-                : s.chooseVille,
-          ),
-          decoration: InputDecoration(
-            labelText: s.city,
-            prefixIcon: const Icon(Icons.location_city_outlined),
-            errorText: widget.errorText,
-          ),
-          items: [
-            for (final v in _options)
-              DropdownMenuItem(value: v.id, child: Text(v.name)),
-          ],
-          onChanged: _categoryId == null || _categoryId!.isEmpty
-              ? null
-              : _onVilleChanged,
-          validator: (_) =>
-              widget.value == null || widget.value!.villeId.isEmpty
-                  ? (widget.errorText ?? s.villeRequired)
-                  : null,
         ),
         if (_loadingVilles) ...[
           const SizedBox(height: 8),
           const LinearProgressIndicator(minHeight: 2),
+        ],
+        if (_loadError != null && _gouvernorats.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(_loadError!, style: const TextStyle(color: AppColors.error)),
+          TextButton(onPressed: _loadVilles, child: Text(s.retry)),
         ],
         if (hidden > 0) ...[
           const SizedBox(height: 6),

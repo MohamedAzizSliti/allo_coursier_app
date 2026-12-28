@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../domain/client_phones.dart';
 import '../../l10n/l10n.dart';
 import '../../models/commande_model.dart';
 import '../../models/parcel_status.dart';
@@ -16,6 +17,7 @@ import '../../services/parcel_transition_service.dart';
 import '../../services/pdf_preview.dart';
 import '../../services/vehicle_api_service.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/client_phone_links.dart';
 import '../../widgets/error_banner.dart';
 import '../../widgets/livreur_picker_sheet.dart';
 import '../../widgets/parcel_amounts_card.dart';
@@ -92,9 +94,29 @@ class _CommandeDetailsScreenState extends State<CommandeDetailsScreen> {
   }
 
   void _launchPhoneCall(String phoneNumber) async {
-    final url = Uri(scheme: 'tel', path: phoneNumber);
-    if (await canLaunchUrl(url)) {
-      await launchUrl(url);
+    final numbers = splitClientPhones(phoneNumber);
+    final target = numbers.isEmpty ? phoneNumber : numbers.first;
+    final digits = dialableClientPhone(target);
+    if (digits.isEmpty) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.s.cannotCall)),
+      );
+      return;
+    }
+    try {
+      final url = Uri(scheme: 'tel', path: digits);
+      final launched = await canLaunchUrl(url) && await launchUrl(url);
+      if (!launched && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.s.cannotCall)),
+        );
+      }
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.s.cannotCall)),
+      );
     }
   }
 
@@ -317,7 +339,7 @@ class _CommandeDetailsScreenState extends State<CommandeDetailsScreen> {
                       TextField(
                         controller: phoneCtrl,
                         decoration: const InputDecoration(labelText: 'Téléphone'),
-                        keyboardType: TextInputType.phone,
+                        keyboardType: TextInputType.text,
                       ),
                       TextField(
                         controller: adresseCtrl,
@@ -389,6 +411,22 @@ class _CommandeDetailsScreenState extends State<CommandeDetailsScreen> {
     );
 
     if (saved != true || !mounted) {
+      nomCtrl.dispose();
+      phoneCtrl.dispose();
+      adresseCtrl.dispose();
+      villeCtrl.dispose();
+      gouvCtrl.dispose();
+      produitCtrl.dispose();
+      totalCtrl.dispose();
+      feeCtrl.dispose();
+      reasonCtrl.dispose();
+      return;
+    }
+
+    if (!isClientPhoneOrPair(phoneCtrl.text)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.s.phoneInvalid)),
+      );
       nomCtrl.dispose();
       phoneCtrl.dispose();
       adresseCtrl.dispose();
@@ -530,10 +568,16 @@ class _CommandeDetailsScreenState extends State<CommandeDetailsScreen> {
                     const SizedBox(height: 10),
                     _buildExpandableSection(s.client, [
                       _buildListTile(Icons.person, s.name, commande.clientNom),
-                      _buildListTile(
-                        Icons.phone,
-                        s.phone,
-                        commande.clientTelephone,
+                      ListTile(
+                        leading: const Icon(Icons.phone, color: Colors.blue),
+                        title: Text(
+                          s.phone,
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        subtitle: ClientPhoneLinks(
+                          phones: commande.clientTelephone,
+                          onCall: _launchPhoneCall,
+                        ),
                       ),
                       _buildListTile(
                         Icons.location_on,
@@ -790,23 +834,10 @@ class _CommandeDetailsScreenState extends State<CommandeDetailsScreen> {
     String subtitle, {
     Color iconColor = Colors.blue,
   }) {
-    final isPhoneNumber = RegExp(r'^[0-9 +]+$').hasMatch(subtitle);
-
     return ListTile(
       leading: Icon(icon, color: iconColor),
       title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
-      subtitle: isPhoneNumber
-          ? GestureDetector(
-              onTap: () => _launchPhoneCall(subtitle),
-              child: Text(
-                subtitle,
-                style: const TextStyle(
-                  color: Colors.blue,
-                  decoration: TextDecoration.underline,
-                ),
-              ),
-            )
-          : Text(subtitle),
+      subtitle: Text(subtitle),
     );
   }
 }

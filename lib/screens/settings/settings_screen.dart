@@ -191,7 +191,7 @@ class SettingsView extends StatelessWidget {
         ),
         const SizedBox(height: 18),
         Text(
-          s.appVersion('1.0.4'),
+          s.appVersion('1.0.5'),
           textAlign: TextAlign.center,
           style: const TextStyle(
             color: AppColors.textMedium,

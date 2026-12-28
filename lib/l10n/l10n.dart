@@ -372,6 +372,8 @@ class AppStrings {
       _t('تم إلغاء الطلب', 'Commande annulée');
   String get phoneInvalid =>
       _t('رقم الهاتف غير صالح', 'Numéro de téléphone invalide');
+  String get cannotCall =>
+      _t('تعذر الاتصال بهذا الرقم.', 'Impossible d’appeler ce numéro.');
   String get alreadyPaidLine => _t('مدفوع مسبقاً', 'Déjà payé');
   String get netLine => _t('الصافي', 'Net');
   String get orderNotFound => _t('الطلب غير موجود', 'Commande introuvable');
@@ -743,6 +745,10 @@ class AppStrings {
       _t('المستخدم غير مسجّل الدخول.', 'Utilisateur non authentifié.');
   String get orderAdded =>
       _t('تمت إضافة الطلب بنجاح', 'Commande ajoutée avec succès!');
+  String get savedAmountMismatch => _t(
+        'تم حفظ الطلب بمبلغ مختلف عن المعاينة. تحقق من المبلغ قبل الطباعة.',
+        'La commande a été enregistrée avec un montant différent de l’aperçu. Vérifiez le montant avant d’imprimer.',
+      );
   String get addOrderError =>
       _t('خطأ أثناء إضافة الطلب.', "Erreur lors de l'ajout de la commande.");
   String get invalidOrderData =>
@@ -755,6 +761,15 @@ class AppStrings {
   String get submitOrder => _t('إضافة الطلب', 'Ajouter la commande');
   String get canOpenBeforePay =>
       _t('يمكن الفتح قبل الدفع', 'Peut ouvrir avant de payer');
+  String get colisGratuite =>
+      _t('طرد مجاني للزبون', 'Colis gratuite pour le client');
+  String get clientPaysFeeOnly => _t(
+        'الزبون يدفع رسوم التوصيل فقط',
+        'Le client paie uniquement les frais de livraison',
+      );
+  String get secondPhoneOptional =>
+      _t('رقم ثاني (اختياري)', 'Deuxième numéro (optionnel)');
+  String get productsTotal => _t('مجموع المنتجات', 'Total produits');
   String get productList => _t('قائمة المنتجات', 'Liste des produits');
   String get weeklyPlan => _t('الخطة الأسبوعية', 'Plan hebdomadaire');
   String get tarifs => _t('التعريفات', 'Tarifs');

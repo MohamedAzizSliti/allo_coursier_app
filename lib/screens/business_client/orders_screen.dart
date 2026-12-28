@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../domain/monthly_invoice.dart';
@@ -30,6 +32,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
       widget.commandeService ?? CommandeApiService();
   final _searchController = TextEditingController();
   final _scroll = ScrollController();
+  Timer? _searchDebounce;
 
   List<CommandeModel> _commandes = [];
   int _total = 0;
@@ -68,6 +71,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchController.dispose();
     _scroll.dispose();
     super.dispose();
@@ -101,6 +105,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
   Future<void> _fetch({bool reset = false}) async {
     final gen = reset ? ++_fetchGen : _fetchGen;
     if (reset) {
+      _searchDebounce?.cancel();
       setState(() {
         _page = 0;
         _error = null;
@@ -322,7 +327,16 @@ class _OrdersScreenState extends State<OrdersScreen> {
                         borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                    onSubmitted: (_) => _fetch(reset: true),
+                    onChanged: (_) {
+                      _searchDebounce?.cancel();
+                      _searchDebounce = Timer(const Duration(milliseconds: 300), () {
+                        if (mounted) _fetch(reset: true);
+                      });
+                    },
+                    onSubmitted: (_) {
+                      _searchDebounce?.cancel();
+                      _fetch(reset: true);
+                    },
                   ),
                 ),
                 IconButton(
@@ -368,6 +382,11 @@ class _OrdersScreenState extends State<OrdersScreen> {
           ),
           if (_loading && _commandes.isNotEmpty)
             const LinearProgressIndicator(minHeight: 2),
+          if (_error != null && _commandes.isNotEmpty)
+            ErrorBanner(
+              message: _error!,
+              onRetry: () => _fetch(reset: true),
+            ),
           if (headerTotal > 0)
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),

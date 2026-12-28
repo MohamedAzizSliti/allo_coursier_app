@@ -223,7 +223,7 @@ class PlacesApiService {
     int page = 0,
     int pageSize = 25,
   }) async {
-    final size = pageSize.clamp(1, 100);
+    final size = pageSize.clamp(1, 1000);
     final filters = <String, dynamic>{};
     if (categoryId != null && categoryId.trim().isNotEmpty) {
       filters['category_id'] = 'eq.${categoryId.trim()}';
@@ -250,6 +250,32 @@ class PlacesApiService {
       ],
       total: result.total ?? result.rows.length,
     );
+  }
+
+  /// Every ville of a gouvernorat (or search). One 1000-row page covers current data.
+  Future<VillePage> listAllVilles({
+    String? categoryId,
+    String? search,
+  }) async {
+    const size = 1000;
+    const maxPages = 5;
+    final rows = <VillePlace>[];
+    final seen = <String>{};
+    var total = 0;
+    for (var page = 0; page < maxPages; page += 1) {
+      final chunk = await listVilles(
+        categoryId: categoryId,
+        search: search,
+        page: page,
+        pageSize: size,
+      );
+      for (final row in chunk.rows) {
+        if (seen.add(row.id)) rows.add(row);
+      }
+      total = chunk.total;
+      if (chunk.rows.isEmpty || rows.length >= total) break;
+    }
+    return VillePage(rows: rows, total: total);
   }
 
   Future<VillePlace> saveVille({

@@ -60,4 +60,31 @@ void main() {
     );
     expect(body['delivery_date'], '2026-11-11');
   });
+
+  test('buildCreateCommandeBody sends gratuit flags and both client numbers', () {
+    final body = buildCreateCommandeBody(
+      expediteurId: '3',
+      clientNom: 'Sami',
+      clientTelephone: '22111333 / 98765432',
+      clientGouvernorat: 'Sfax',
+      clientAdresse: 'Rue 1',
+      clientVille: 'Sakiet Ezzit',
+      produitNom: 'huile',
+      produitPrixTotal: 0,
+      produitFragile: true,
+      produitOuvrirAvantPaiement: true,
+      products: const [
+        {'name': 'huile', 'quantity': 2.0, 'pricePerKilo': 15.0},
+      ],
+      colisGratuite: true,
+      clientPaieLivraisonSeulement: false,
+      clientTelephone2: '98765432',
+    );
+    expect(body['produit_fragile'], isTrue);
+    expect(body['produit_ouvrir_avant_paiement'], isTrue);
+    expect(body['colis_gratuite'], isTrue);
+    expect(body['client_paie_livraison_seulement'], isFalse);
+    expect(body['client_telephone'], '22111333 / 98765432');
+    expect(body['client_telephone_2'], '98765432');
+  });
 }

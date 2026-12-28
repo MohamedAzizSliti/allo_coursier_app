@@ -208,6 +208,9 @@ Map<String, dynamic> buildCreateCommandeBody({
   String? categoryId,
   String? villeId,
   String? deliveryDate,
+  bool colisGratuite = false,
+  bool clientPaieLivraisonSeulement = false,
+  String? clientTelephone2,
 }) {
   final list = sanitizeProduitList(products);
   final name = produitNom.trim().isNotEmpty
@@ -229,15 +232,23 @@ Map<String, dynamic> buildCreateCommandeBody({
     deliveryDate: deliveryDate,
   ).toCreateJson();
 
+  final extraPhone = clientTelephone2?.trim() ?? '';
+  final enriched = {
+    ...body,
+    'colis_gratuite': colisGratuite,
+    'client_paie_livraison_seulement': clientPaieLivraisonSeulement,
+    if (extraPhone.isNotEmpty) 'client_telephone_2': extraPhone,
+  };
+
   final cat = categoryId?.trim() ?? '';
   final ville = villeId?.trim() ?? '';
   if (cat.isNotEmpty && ville.isNotEmpty) {
     return {
-      ...body,
+      ...enriched,
       'place': {'categoryId': cat, 'villeId': ville},
     };
   }
-  return body;
+  return enriched;
 }
 
 /// Remaining net owed on delivered unpaid/partial parcels.

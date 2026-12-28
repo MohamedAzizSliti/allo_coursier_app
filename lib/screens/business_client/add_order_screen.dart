@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 
-import '../../domain/delivery_fee.dart';
+import '../../domain/client_phones.dart';
 import '../../domain/delivery_schedule.dart';
+import '../../domain/order_pricing.dart';
 import '../../l10n/l10n.dart';
 import '../../models/commande_model.dart';
 import '../../models/user_model.dart';
@@ -59,11 +60,13 @@ class _AddOrderScreenState extends State<AddOrderScreen> {
   final _clientAddressController = TextEditingController();
   final _productNameController = TextEditingController();
   final _clientPhoneController = TextEditingController();
+  final _clientPhone2Controller = TextEditingController();
   final _senderSearchController = TextEditingController();
 
   bool _isFragile = false;
   bool _canOpenBeforePay = false;
-  double _totalPrice = 0;
+  bool _colisGratuite = false;
+  bool _clientPaysFeeOnly = false;
   PickedVille? _pickedPlace;
   int _villePickerEpoch = 0;
   DateTime? _deliveryDate;
@@ -102,6 +105,7 @@ class _AddOrderScreenState extends State<AddOrderScreen> {
     _clientAddressController.dispose();
     _productNameController.dispose();
     _clientPhoneController.dispose();
+    _clientPhone2Controller.dispose();
     _senderSearchController.dispose();
     for (final line in _lines) {
       line.dispose();
@@ -109,32 +113,28 @@ class _AddOrderScreenState extends State<AddOrderScreen> {
     super.dispose();
   }
 
-  double get _productKg {
-    var kg = 0.0;
-    for (final item in sanitizeProduitList(_lines.map((l) => l.toMap()).toList())) {
-      kg += item['quantity'] as double;
-    }
-    return kg;
-  }
-
-  double get _deliveryFee {
+  OrderPricing get _pricing {
     final place = _pickedPlace;
-    final kg = _productKg;
-    // Match web: no products / no zone → don't show a fee yet.
-    if (place == null || kg <= 0) return 0;
-    return deliveryFeeFor(
-      gouvernorat: place.gouvernorat,
-      kg: kg,
-      tarif: place.tarif,
+    return computeOrderPricing(
+      products: [
+        for (final item in sanitizeProduitList(_lines.map((l) => l.toMap()).toList()))
+          OrderProductLine(
+            name: item['name'] as String,
+            quantity: item['quantity'] as double,
+            pricePerKilo: item['pricePerKilo'] as double,
+          ),
+      ],
+      gouvernorat: place?.gouvernorat ?? '',
+      zoneTarif: place?.tarif,
+      colisGratuite: _colisGratuite,
+      clientPaieLivraisonSeulement: _clientPaysFeeOnly,
     );
   }
 
+  double get _deliveryFee => _pricing.deliveryFee;
+
   void _recomputeTotal() {
-    var total = 0.0;
-    for (final item in sanitizeProduitList(_lines.map((l) => l.toMap()).toList())) {
-      total += (item['quantity'] as double) * (item['pricePerKilo'] as double);
-    }
-    setState(() => _totalPrice = total);
+    setState(() {});
   }
 
   void _addRow() {
@@ -160,8 +160,16 @@ class _AddOrderScreenState extends State<AddOrderScreen> {
   Future<void> _addOrder() async {
     if (_isSubmitting) return;
     if (!_formKey.currentState!.validate()) return;
+    if (!isClientPhone(_clientPhoneController.text) ||
+        (_clientPhone2Controller.text.trim().isNotEmpty &&
+            !isClientPhone(_clientPhone2Controller.text))) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.s.phoneInvalid)),
+      );
+      return;
+    }
     final place = _pickedPlace;
-    if (place == null) {
+    if (place == null || place.villeId.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(context.s.villeRequired)),
       );
@@ -205,18 +213,24 @@ class _AddOrderScreenState extends State<AddOrderScreen> {
       final body = buildCreateCommandeBody(
         expediteurId: userId,
         clientNom: _clientNameController.text,
-        clientTelephone: _clientPhoneController.text,
+        clientTelephone: joinClientPhones(
+          _clientPhoneController.text,
+          _clientPhone2Controller.text,
+        ),
         clientGouvernorat: place.gouvernorat,
         clientAdresse: _clientAddressController.text,
         clientVille: place.ville,
         produitNom: _productNameController.text,
-        produitPrixTotal: _totalPrice,
+        produitPrixTotal: _pricing.productsTotal,
         produitFragile: _isFragile,
         produitOuvrirAvantPaiement: _canOpenBeforePay,
         products: products,
         categoryId: place.categoryId,
         villeId: place.villeId,
         deliveryDate: DateFormat('yyyy-MM-dd').format(_deliveryDate!),
+        colisGratuite: _colisGratuite,
+        clientPaieLivraisonSeulement: _clientPaysFeeOnly,
+        clientTelephone2: _clientPhone2Controller.text,
       );
       body['client_request_id'] = _createRequestId;
       if ((body['produit_list'] as List).isEmpty ||
@@ -232,9 +246,15 @@ class _AddOrderScreenState extends State<AddOrderScreen> {
       _createRequestId = null;
 
       if (!mounted) return;
+      final savedTotal = created.produitPrixTotal;
+      final previewTotal = _pricing.totalPrice;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(context.s.orderAdded),
+          content: Text(
+            (savedTotal - previewTotal).abs() > 0.001
+                ? context.s.savedAmountMismatch
+                : context.s.orderAdded,
+          ),
           action: SnackBarAction(
             label: context.s.print,
             onPressed: () => showPdfPreview(created),
@@ -271,13 +291,15 @@ class _AddOrderScreenState extends State<AddOrderScreen> {
     _clientAddressController.clear();
     _productNameController.clear();
     _clientPhoneController.clear();
+    _clientPhone2Controller.clear();
     for (final line in _lines) {
       line.dispose();
     }
     setState(() {
-      _totalPrice = 0;
       _isFragile = false;
       _canOpenBeforePay = false;
+      _colisGratuite = false;
+      _clientPaysFeeOnly = false;
       _pickedPlace = null;
       _deliveryDate = null;
       _villePickerEpoch += 1;
@@ -428,6 +450,18 @@ class _AddOrderScreenState extends State<AddOrderScreen> {
                     value: _canOpenBeforePay,
                     onChanged: (value) => setState(() => _canOpenBeforePay = value),
                   ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(s.colisGratuite),
+                    value: _colisGratuite,
+                    onChanged: (value) => setState(() => _colisGratuite = value),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(s.clientPaysFeeOnly),
+                    value: _clientPaysFeeOnly,
+                    onChanged: (value) => setState(() => _clientPaysFeeOnly = value),
+                  ),
                 ],
               ),
             ),
@@ -445,9 +479,9 @@ class _AddOrderScreenState extends State<AddOrderScreen> {
                   ),
                   const SizedBox(height: 12),
                   ParcelAmountsCard(
-                    // COD = products + fee (matches web / API `produit_prix_total`).
-                    colisPrice: _totalPrice + _deliveryFee,
+                    colisPrice: _pricing.totalPrice,
                     deliveryFee: _deliveryFee,
+                    productsAmount: _pricing.productsTotal,
                   ),
                 ],
               ),
@@ -464,6 +498,13 @@ class _AddOrderScreenState extends State<AddOrderScreen> {
                     icon: Icons.phone_outlined,
                     isPhone: true,
                   ),
+                  _field(
+                    _clientPhone2Controller,
+                    s.secondPhoneOptional,
+                    icon: Icons.phone_outlined,
+                    isPhone: true,
+                    requiredField: false,
+                  ),
                   VillePicker(
                     key: ValueKey(_villePickerEpoch),
                     value: _pickedPlace,
@@ -472,7 +513,7 @@ class _AddOrderScreenState extends State<AddOrderScreen> {
                       _deliveryDate = null;
                     }),
                   ),
-                  if (_pickedPlace != null) ...[
+                  if (_pickedPlace != null && _pickedPlace!.villeId.isNotEmpty) ...[
                     const SizedBox(height: 8),
                     Align(
                       alignment: AlignmentDirectional.centerStart,
@@ -645,8 +686,12 @@ class _AddOrderScreenState extends State<AddOrderScreen> {
           prefixIcon: icon == null ? null : Icon(icon),
         ),
         validator: (value) {
-          if (!requiredField) return null;
-          return value == null || value.trim().isEmpty ? context.s.requiredField : null;
+          final text = value?.trim() ?? '';
+          if (text.isEmpty) {
+            return requiredField ? context.s.requiredField : null;
+          }
+          if (isPhone && !isClientPhone(text)) return context.s.phoneInvalid;
+          return null;
         },
         onChanged: onChanged,
       ),

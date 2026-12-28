@@ -4,6 +4,7 @@ import 'package:allo_coursier_app/widgets/error_banner.dart';
 import 'package:allo_coursier_app/widgets/filter_chip_bar.dart';
 import 'package:allo_coursier_app/widgets/lazy_indexed_stack.dart';
 import 'package:allo_coursier_app/widgets/order_list_card.dart';
+import 'package:allo_coursier_app/widgets/parcel_amounts_card.dart';
 import 'package:allo_coursier_app/widgets/status_chip.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -61,14 +62,32 @@ void main() {
 
     expect(find.text('طلب HT12'), findsOneWidget);
     expect(find.text('سعر الطرد'), findsOneWidget);
-    expect(find.text('40.00 د.ت'), findsOneWidget);
+    expect(find.text('32.00 د.ت'), findsOneWidget);
     expect(find.text('رسوم التوصيل'), findsOneWidget);
     expect(find.text('8.00 د.ت'), findsOneWidget);
     expect(find.text('المجموع'), findsOneWidget);
-    expect(find.text('48.00 د.ت'), findsOneWidget);
+    expect(find.text('40.00 د.ت'), findsOneWidget);
     expect(find.byTooltip('عرض'), findsOneWidget);
     expect(find.byTooltip('طباعة'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('gratuit and fee-only cards keep the product total visible',
+      (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: ParcelAmountsCard(
+            colisPrice: 0,
+            deliveryFee: 8,
+            productsAmount: 30,
+          ),
+        ),
+      ),
+    );
+    expect(find.text('مجموع المنتجات'), findsOneWidget);
+    expect(find.text('30.00 د.ت'), findsOneWidget);
+    expect(find.text('0.00 د.ت'), findsOneWidget);
   });
 
   testWidgets('FilterChipBar selects a chip', (tester) async {
